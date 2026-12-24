@@ -72,6 +72,10 @@ node bin/reporelief.js /path/to/project > maintenance-plan.md
 # Prepare a GitHub issue body for review
 node bin/reporelief.js /path/to/project --init-checklist > checklist.md
 
+# Preview fixes for links to moved files, then apply them
+node bin/reporelief.js /path/to/project --fix-links
+node bin/reporelief.js /path/to/project --fix-links --write
+
 # Compare committed changes with a base revision (run inside the tool checkout)
 node bin/reporelief.js /path/to/project --changed main
 ```
@@ -80,6 +84,10 @@ node bin/reporelief.js /path/to/project --changed main
 Each checkbox pairs evidence with a suggested next step. A clean audit prints nothing.
 Review paths before sharing the output, for example with `gh issue create --body-file checklist.md`.
 Use `--json` or `--changed` separately for the full report or a change review.
+
+`--fix-links` looks for a path with the same name as each missing link target and picks the one closest to it.
+It prints a unified diff, which `git apply` accepts, and edits files only with `--write`. Links with no match, or with
+several equally close ones, are listed on stderr and left alone. The closest file is a guess: read the diff first.
 
 `--changed` uses `git diff BASE...HEAD`. It requires the base revision in the target repository and excludes uncommitted changes. A comparison against the current branch produces no changed files.
 
