@@ -114,6 +114,64 @@ For reproducible integrations, pin the tool checkout to a reviewed commit SHA. K
 
 </details>
 
+<details>
+<summary><strong>Post one sticky PR upkeep comment</strong></summary>
+
+The scan job runs read-only and compares the base and head commits for newly broken relative Markdown links and source files without a matching test name. The separate comment job receives `pull-requests: write` to create or update one marked comment. When zero new findings are introduced, nothing is posted; later pushes with findings update the same comment in place.
+
+Copy this workflow to `.github/workflows/pr-upkeep.yml` and pin both action references to a reviewed commit SHA instead of `@main`:
+
+```yaml
+name: PR upkeep
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: scan
+        uses: brunnojob/reporelief/.github/actions/pr-upkeep-scan@main
+        with:
+          base-ref: ${{ github.event.pull_request.base.sha }}
+          head-ref: ${{ github.event.pull_request.head.sha }}
+          output-file: reporelief-pr-comment.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reporelief-pr-comment
+          path: reporelief-pr-comment.json
+          if-no-files-found: error
+
+  comment:
+    needs: scan
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: reporelief-pr-comment
+      - uses: brunnojob/reporelief/.github/actions/pr-upkeep-comment@main
+        with:
+          github-token: ${{ github.token }}
+          comment-file: reporelief-pr-comment.json
+          pr-number: ${{ github.event.pull_request.number }}
+```
+
+Forked pull requests receive a read-only token, so the comment job cannot write there; avoid switching to `pull_request_target` unless the security trade-off is understood. Run the comparison locally with `node bin/pr-upkeep.js scan --base-ref main --head-ref HEAD --output pr-comment.json`.
+
+</details>
+
 ## Browser workbench
 
 [Launch the live workbench](https://brunnojob.github.io/reporelief/). Choose **English or PT-BR**; the interface, findings, recommendations, messages and Markdown export follow the selected language. The preference is saved in your browser.

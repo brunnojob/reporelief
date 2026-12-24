@@ -1,0 +1,36 @@
+name: RepoRelief PR upkeep scan
+description: Compare base and head commits for new broken relative links and orphaned source files.
+inputs:
+  base-ref:
+    description: Git revision of the pull request base commit.
+    required: true
+  head-ref:
+    description: Git revision of the pull request head commit.
+    required: false
+    default: HEAD
+  output-file:
+    description: Path for the JSON comment payload.
+    required: false
+    default: reporelief-pr-comment.json
+outputs:
+  has-new-issues:
+    description: '"true" when the pull request introduces new findings.'
+    value: ${{ steps.scan.outputs.has-new-issues }}
+  count:
+    description: Number of new findings introduced by the pull request.
+    value: ${{ steps.scan.outputs.count }}
+  comment-file:
+    description: Path to the generated JSON comment payload.
+    value: ${{ steps.scan.outputs.comment-file }}
+runs:
+  using: composite
+  steps:
+    - id: scan
+      name: Compare base and head findings
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        BASE_REF: ${{ inputs.base-ref }}
+        HEAD_REF: ${{ inputs.head-ref }}
+        OUTPUT_FILE: ${{ inputs.output-file }}
+      run: node "$ACTION_PATH/../../../bin/pr-upkeep.js" scan --base-ref "$BASE_REF" --head-ref "$HEAD_REF" --output "$OUTPUT_FILE"
