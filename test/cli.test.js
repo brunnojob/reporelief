@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 const cli = new URL('../bin/reporelief.js', import.meta.url);
 const run = (...args) => execFileSync(process.execPath, [fileURLToPath(cli), ...args], {encoding:'utf8'});
 test('CLI inventories binary assets without reading them as source text', async () => {
@@ -22,4 +22,54 @@ test('showcase report is reproducible from its fixture', async () => {
  const root=fileURLToPath(new URL('../examples/neglected-repo',import.meta.url));
  const expected=await readFile(new URL('../examples/maintenance-plan.md',import.meta.url),'utf8');
  assert.equal(run(root).replaceAll('\r\n','\n'),expected.replaceAll('\r\n','\n'));
+});
+test('checklist groups actionable evidence by priority in a stable order', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
+  try {
+    await mkdir(join(root, 'src'));
+    await writeFile(join(root, 'src/z.js'), '// TODO: simplify');
+    await writeFile(join(root, 'src/a.js'), '');
+    await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](guide.md)');
+    await writeFile(join(root, 'LICENSE'), '');
+
+    const output = run(root, '--init-checklist');
+    assert.equal(run('--init-checklist', root), output);
+    assert.deepEqual(output.trimEnd().split('\n'), [
+      '## High priority',
+      '',
+      '- [ ] `No GitHub Actions workflow found`: Add CI that runs the actual project checks on pushes and pull requests.',
+      '',
+      '## Medium priority',
+      '',
+      '- [ ] `README.md:2: guide.md -> guide.md`: Restore the target or update the link relative to the source file directory. Only local path existence is checked.',
+      ...['src/a.js', 'src/z.js'].map(path =>
+        `- [ ] \`${path}\`: Check existing integration coverage first; add behavior tests for uncovered boundaries and failure paths. Filename and directory matching is a heuristic, not coverage.`
+      ),
+      '',
+      '## Low priority',
+      '',
+      '- [ ] `src/z.js:1`: Validate each marker and convert actionable work into a scoped issue.'
+    ]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+test('checklist skips empty groups and keeps each finding on a single task line', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
+  try {
+    await mkdir(join(root, '.github/workflows'), { recursive: true });
+    await writeFile(join(root, '.github/workflows/ci.yml'), '');
+    await writeFile(join(root, 'LICENSE'), '');
+    await writeFile(join(root, 'README.md'), 'Setup, testing and usage');
+    assert.equal(run(root, '--init-checklist'), '');
+    await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](a%0A%60b.md)');
+    const output = run(root, '--init-checklist');
+    assert.match(output, /^## Medium priority\n\n- \[ \] `` README.md:2: a%0A%60b.md -> a `b.md ``: Restore [^\n]+\n$/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+test('checklist rejects incompatible report options before scanning', () => {
+  for (const args of [['--json'], ['--changed', 'main']]) {
+    const result = spawnSync(process.execPath, [fileURLToPath(cli), '--init-checklist', ...args], { encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.ok(result.stderr.includes(`${args[0]} and --init-checklist`));
+  }
 });

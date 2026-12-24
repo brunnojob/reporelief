@@ -5,20 +5,56 @@ import { execFileSync } from 'node:child_process';
 import { analyze, toMarkdown } from '../src/analyze.js';
 const args = process.argv.slice(2);
 if (args.includes('--help')) {
-  console.log('Usage: node bin/reporelief.js [directory] [--json] [--changed BASE]\nReads text files only. Never runs project code. Outputs to stdout.');
+  console.log(`Usage: node bin/reporelief.js [directory] [--json] [--changed BASE]
+       node bin/reporelief.js [directory] --init-checklist
+--init-checklist prints Markdown tasks grouped by priority.
+Reads text files only. Never runs project code. Outputs to stdout.`);
   process.exit(0);
 }
-const flags = new Set(['--json', '--changed']);
+const checklist = args.includes('--init-checklist');
+const conflict = args.find(arg => arg === '--json' || arg === '--changed');
+if (checklist && conflict) {
+  console.error(`RepoRelief: ${conflict} and --init-checklist cannot be used together.`);
+  process.exit(1);
+}
+const flags = new Set(['--json', '--changed', '--init-checklist']);
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--changed') { if (!args[++i] || args[i].startsWith('-')) throw new Error('--changed requires a git revision'); }
   else if (args[i].startsWith('-') && !flags.has(args[i])) throw new Error(`Unknown option: ${args[i]}`);
 }
-const directory = args[0] && !args[0].startsWith('-') ? args[0] : '.';
+const first = args[0] === '--init-checklist' ? args[1] : args[0];
+const directory = first && !first.startsWith('-') ? first : '.';
 const root = await realpath(resolve(directory));
 const ignored = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'coverage', '.next', '.venv', '__pycache__']);
 const files = {};
 const availablePaths = [];
 let bytes = 0;
+
+function codeSpan(value) {
+  const text = value.replace(/[\r\n]+/g, ' ');
+  // A decoded Markdown destination can itself contain backticks.
+  const ticks = text.match(/`+/g);
+  if (!ticks) return `\`${text}\``;
+  const longest = ticks.reduce((length, run) => Math.max(length, run.length), 0);
+  const fence = '`'.repeat(longest + 1);
+  return `${fence} ${text} ${fence}`;
+}
+
+function toChecklist({ findings }) {
+  const sections = [];
+  for (const priority of ['high', 'medium', 'low']) {
+    const tasks = findings
+      .filter(finding => finding.priority === priority)
+      .flatMap(({ evidence, action }) => evidence.map(item => `- [ ] ${codeSpan(item)}: ${action}`))
+      .sort();
+    if (tasks.length) {
+      const label = priority[0].toUpperCase() + priority.slice(1);
+      sections.push(`## ${label} priority\n\n${tasks.join('\n')}`);
+    }
+  }
+  return sections.length ? sections.join('\n\n') + '\n' : '';
+}
+
 async function walk(relative = '') {
   for (const entry of await readdir(join(root, relative), { withFileTypes: true })) {
     const path = relative ? `${relative}/${entry.name}` : entry.name;
@@ -43,5 +79,6 @@ try {
   const index = args.indexOf('--changed');
   const changed = index < 0 ? [] : execFileSync('git', ['diff', '--name-only', '-z', `${args[index + 1]}...HEAD`, '--'], { cwd: root, encoding: 'utf8', maxBuffer: 2000000 }).split('\0').filter(Boolean);
   const report = analyze(files, changed, availablePaths);
-  console.log(args.includes('--json') ? JSON.stringify(report, null, 2) : toMarkdown(report));
+  if (checklist) process.stdout.write(toChecklist(report));
+  else console.log(args.includes('--json') ? JSON.stringify(report, null, 2) : toMarkdown(report));
 } catch (error) { console.error(`RepoRelief: ${error.message}`); process.exitCode = 1; }
