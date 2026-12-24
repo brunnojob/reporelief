@@ -69,9 +69,17 @@ node bin/reporelief.js /path/to/project --json
 # Save an actionable Markdown plan
 node bin/reporelief.js /path/to/project > maintenance-plan.md
 
+# Prepare a GitHub issue body for review
+node bin/reporelief.js /path/to/project --init-checklist > checklist.md
+
 # Compare committed changes with a base revision (run inside the tool checkout)
 node bin/reporelief.js /path/to/project --changed main
 ```
+
+`--init-checklist` groups audit tasks by priority and sorts them within each group.
+Each checkbox pairs evidence with a suggested next step. A clean audit prints nothing.
+Review paths before sharing the output, for example with `gh issue create --body-file checklist.md`.
+Use `--json` or `--changed` separately for the full report or a change review.
 
 `--changed` uses `git diff BASE...HEAD`. It requires the base revision in the target repository and excludes uncommitted changes. A comparison against the current branch produces no changed files.
 
