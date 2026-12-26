@@ -174,4 +174,12 @@ Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Suggested sta
 
 If RepoRelief saves you maintenance time, [buy brunnodev a coffee](https://buymeacoffee.com/brunnodev).
 
+## Useful Links
+
+- [All Open-Source](https://brunnodev.store/#community)
+- [brunnodeveloper](https://github.com/brunnnodeveloper)
+- [Brazillian Services](https://brunnojob.tech/)
+- [Youtube](https://www.youtube.com/@brunnojob)
+
+
 MIT · Built by [brunnodev.store](https://brunnodev.store)
