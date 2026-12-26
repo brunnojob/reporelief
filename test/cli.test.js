@@ -73,3 +73,20 @@ test('checklist rejects incompatible report options before scanning', () => {
     assert.ok(result.stderr.includes(`${args[0]} and --init-checklist`));
   }
 });
+test('missing scan directory reports a CLI error without a Node stack trace', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
+
+  t.after(() => rm(root, {
+    recursive: true,
+    force: true
+  }));
+
+  const result = spawnSync(process.execPath,
+    [fileURLToPath(cli), join(root, 'missing'), '--format', 'json'],
+    { encoding: 'utf8' }
+  );
+
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr.trim(), /^RepoRelief: ENOENT: .*missing.*$/);
+});

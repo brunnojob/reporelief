@@ -42,3 +42,24 @@ test('balanced parentheses and collapsed/shortcut reference destinations', () =>
  const report=analyze({'README.md':text},[],['README.md','file(v1).md']);
  assert.deepEqual(report.findings.filter(f=>f.id.startsWith('docs.link:')).map(f=>f.evidence[0]), ['README.md:2: missing.md -> missing.md','README.md:3: missing.md -> missing.md']);
 });
+test('fence-like content cannot expose examples or hide following links', () => {
+  for (const fence of ['~~~', '```']) {
+    for (const eol of ['\n', '\r\n', '\r']) {
+      const page = [
+        fence + 'md',
+        fence + ' still code',
+        '[example](fake.md)',
+        '  ' + fence + fence + '  \t',
+        '[real](missing.md)'
+      ].join(eol);
+
+      const links = analyze({ 'README.md': page })
+        .findings.filter(f => f.id.startsWith('docs.link:'));
+
+      assert.deepEqual(
+        links.map(f => f.id),
+        ['docs.link:README.md:5:missing.md']
+      );
+    }
+  }
+});
