@@ -140,6 +140,16 @@ Every finding provides a rule identifier, priority, evidence and a suggested act
 </details>
 
 <details>
+<summary><strong>Preview fixes for broken relative Markdown links</strong></summary>
+
+    node bin/reporelief.js /path/to/your/project --fix-links
+    node bin/reporelief.js /path/to/your/project --fix-links --write
+
+The first command prints a unified diff. Review it before applying changes with the second command. The fixer looks for a uniquely closest path with the same name and reports ties or missing candidates on stderr. It preserves queries and fragments and follows repository ignore rules. Use it separately from report and checklist options.
+
+</details>
+
+<details>
 <summary><strong>Use it in your GitHub Actions pipeline</strong></summary>
 
 After checking out your project and setting up Node.js 22:
