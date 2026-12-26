@@ -107,6 +107,8 @@ Use `--json` or `--changed` separately for the full report or a change review.
 
 Put `.reporeliefrc.json` in the directory you scan. The CLI and browser use the existing defaults when it is absent. To use a different file in the CLI, pass `--config PATH` (relative to your working directory); this replaces the root config rather than merging with it. An explicitly requested missing file or an invalid config reports an error.
 
+Run `node bin/reporelief.js /path/to/project --init` to write a starter `.reporeliefrc.json` that references the schema. It refuses to replace an existing file unless you add `--force`; `--config PATH` chooses a different file.
+
 ```json
 {
   "$schema": "https://raw.githubusercontent.com/brunnojob/reporelief/main/reporelief.schema.json",

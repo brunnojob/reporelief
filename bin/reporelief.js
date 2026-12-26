@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { configName, maxConfigBytes, parseConfig } from '../src/config.js';
@@ -24,6 +24,8 @@ try {
       format: { type: 'string' },
       'fail-on': { type: 'string' },
       'init-checklist': { type: 'boolean' },
+      init: { type: 'boolean' },
+      force: { type: 'boolean' },
       config: { type: 'string' },
       'fix-links': { type: 'boolean' },
       'dry-run': { type: 'boolean' },
@@ -38,16 +40,23 @@ if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown] [--changed BASE]
                    [--fail-on high|medium|low] [--json] [--config PATH]
        reporelief [directory] --init-checklist [--config PATH]
+       reporelief [directory] --init [--force] [--config PATH]
        reporelief [directory] --fix-links [--dry-run | --write] [--config PATH]
 --config PATH overrides the default .reporeliefrc.json in the scanned directory.
 Default output is Markdown. --json aliases --format json.
 --fail-on exits 2 for findings at or above the threshold.
 --init-checklist prints Markdown tasks grouped by priority.
+--init writes a starter config and refuses to replace one unless --force is given.
 --fix-links previews a unified diff. Add --write to apply the suggested edits.
 Test matching is a filename heuristic. Coverage is never measured.`);
   process.exit(0);
 }
 const checklist = values['init-checklist'];
+if (values.init) {
+  for (const key of ['json', 'changed', 'format', 'fail-on', 'init-checklist', 'fix-links', 'dry-run', 'write']) {
+    if (key in values) usageError('--' + key + ' and --init cannot be used together.');
+  }
+} else if (values.force) usageError('--force requires --init.');
 const fixLinks = values['fix-links'];
 if (fixLinks) {
   for (const key of ['json', 'changed', 'format', 'fail-on', 'init-checklist']) {
@@ -76,6 +85,17 @@ if (values.config !== undefined && (!values.config || values.config.startsWith('
 }
 const directory = positionals[0] ?? '.';
 let root, config;
+
+async function initConfig() {
+  const path = values.config === undefined ? join(resolve(directory), configName) : resolve(values.config);
+  const starter = { $schema: 'https://raw.githubusercontent.com/brunnojob/reporelief/main/reporelief.schema.json', ignore: [], testPatterns: [], severity: {} };
+  try {
+    await writeFile(path, JSON.stringify(starter, null, 2) + '\n', { flag: values.force ? 'w' : 'wx' });
+  } catch (error) {
+    throw new Error(error.code === 'EEXIST' ? `${path} already exists. Use --force to overwrite it.` : `${path}: ${error.message}`);
+  }
+  console.error('Wrote %s.', path);
+}
 
 async function loadConfig(path, explicit) {
   try {
@@ -202,7 +222,9 @@ function toTable(report) {
   return lines.join('\n');
 }
 
-try {
+if (values.init) {
+  try { await initConfig(); } catch (error) { console.error('RepoRelief: %s', error.message); process.exitCode = 1; }
+} else try {
   root = await realpath(resolve(directory));
   config = await loadConfig(values.config === undefined ? join(root, configName) : resolve(values.config), values.config !== undefined);
   await walk();
