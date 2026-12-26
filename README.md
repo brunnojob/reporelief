@@ -101,6 +101,8 @@ Each checkbox pairs evidence with a suggested next step. A clean audit prints no
 Review paths before sharing the output, for example with `gh issue create --body-file checklist.md`.
 Use `--json` or `--changed` separately for the full report or a change review.
 
+`--output FILE` saves the report to FILE instead of stdout, creating parent directories, which avoids shell redirection encoding differences on Windows.
+
 `--changed` uses `git diff BASE...HEAD`. It requires the base revision in the target repository and excludes uncommitted changes. A comparison against the current branch produces no changed files.
 
 ## Project configuration

@@ -90,3 +90,21 @@ test('missing scan directory reports a CLI error without a Node stack trace', as
   assert.equal(result.stdout, '');
   assert.match(result.stderr.trim(), /^RepoRelief: ENOENT: .*missing.*$/);
 });
+test('--output saves the report to a new nested file and keeps stdout empty', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-'));
+  const out = await mkdtemp(join(tmpdir(), 'reporelief-out-'));
+  try {
+    await writeFile(join(root, 'README.md'), '[broken](absent.md)');
+    const target = join(out, 'nested', 'report.json');
+    const result = spawnSync(process.execPath,
+      [fileURLToPath(cli), root, '--format', 'json', '--output', target], { encoding: 'utf8' });
+
+    assert.equal(result.status, 0);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /Report written to /);
+    assert.equal(await readFile(target, 'utf8'), run(root, '--format', 'json'));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(out, { recursive: true, force: true });
+  }
+});
