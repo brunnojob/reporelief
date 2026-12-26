@@ -1,0 +1,35 @@
+name: RepoRelief PR upkeep comment
+description: Post or update one sticky RepoRelief summary comment when new findings exist.
+inputs:
+  github-token:
+    description: Token with pull-requests write permission.
+    required: true
+  comment-file:
+    description: Path to the JSON payload produced by the scan action.
+    required: false
+    default: reporelief-pr-comment.json
+  pr-number:
+    description: Pull request number. Defaults to the GitHub event payload.
+    required: false
+    default: ''
+  repository:
+    description: Repository in owner/name form. Defaults to GITHUB_REPOSITORY.
+    required: false
+    default: ''
+  comment-author:
+    description: Login that owns the sticky comment.
+    required: false
+    default: 'github-actions[bot]'
+runs:
+  using: composite
+  steps:
+    - name: Post or update sticky comment
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        COMMENT_FILE: ${{ inputs.comment-file }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        COMMENT_AUTHOR: ${{ inputs.comment-author }}
+        REPOSITORY: ${{ inputs.repository }}
+      run: node "$ACTION_PATH/../../../bin/pr-upkeep.js" comment --comment-file "$COMMENT_FILE" --pr-number "$PR_NUMBER" --repository "$REPOSITORY" --comment-author "$COMMENT_AUTHOR"

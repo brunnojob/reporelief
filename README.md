@@ -171,6 +171,77 @@ For reproducible integrations, pin the tool checkout to a reviewed commit SHA. K
 
 </details>
 
+<details>
+<summary><strong>Post one sticky PR upkeep comment</strong></summary>
+
+This workflow compares the pull request's head with its merge base and summarizes new broken relative Markdown links and source files without matching test names. Its scan job has read-only repository access. The comment job alone can write PR comments. A clean scan updates an existing summary to show the findings are resolved and skips creating a comment.
+
+Save the workflow as `.github/workflows/pr-upkeep.yml`. Pin both RepoRelief action references to the same reviewed commit SHA before using it.
+
+```yaml
+name: PR upkeep
+on:
+  pull_request_target:
+permissions: {}
+concurrency:
+  group: reporelief-upkeep-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Checkout the trusted base. Fetch the PR's Git objects without checking out its files.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+      - name: Fetch pull request objects
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+          git cat-file -e "$HEAD_SHA^{commit}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: scan
+        uses: brunnojob/reporelief/.github/actions/pr-upkeep-scan@main
+        with:
+          base-ref: ${{ github.event.pull_request.base.sha }}
+          head-ref: ${{ github.event.pull_request.head.sha }}
+          output-file: reporelief-pr-comment.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reporelief-pr-comment
+          path: reporelief-pr-comment.json
+          if-no-files-found: error
+
+  comment:
+    needs: scan
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: reporelief-pr-comment
+      - uses: brunnojob/reporelief/.github/actions/pr-upkeep-comment@main
+        with:
+          github-token: ${{ github.token }}
+          pr-number: ${{ github.event.pull_request.number }}
+```
+
+The base-repository event lets the comment job work on fork PRs. Keep the scan limited to reading PR Git objects as data, and run only reviewed actions and base-branch code in this workflow.
+
+Run the comparison locally with `node bin/pr-upkeep.js scan --base-ref main --head-ref HEAD --output pr-comment.json`.
+
+</details>
+
 ## Browser workbench
 
 [Launch the live workbench](https://brunnojob.github.io/reporelief/). Choose **English or PT-BR**; the interface, findings, recommendations, messages and Markdown export follow the selected language. The preference is saved in your browser.
