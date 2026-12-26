@@ -54,7 +54,7 @@ if (values.changed !== undefined && (!values.changed || values.changed.startsWit
   usageError('--changed requires a git revision');
 }
 const directory = positionals[0] ?? '.';
-const root = await realpath(resolve(directory));
+let root;
 const ignored = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'coverage', '.next', '.venv', '__pycache__']);
 const files = {};
 const availablePaths = [];
@@ -138,6 +138,7 @@ function toTable(report) {
 }
 
 try {
+  root = await realpath(resolve(directory));
   await walk();
   const { changed, renames } = readChanges(values.changed);
   const report = analyze(files, changed, availablePaths, renames);
