@@ -137,7 +137,7 @@ $('findings').addEventListener('click', event => {
   $('sample-source').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 $('rerun').addEventListener('click', () => {
-  report = mode === 'sample' ? analyze(demoState.files) : analyze(localFiles, [], localPaths, localConfig);
+  report = mode === 'sample' ? analyze(demoState.files) : analyze(localFiles, [], localPaths, undefined, localConfig);
   notice = { key: 'auditAgain', vars: { count: report.summary.findings } };
   render();
 });
@@ -181,7 +181,7 @@ $('folder').addEventListener('change', async event => {
     localFiles = files;
     localPaths = availablePaths;
     localConfig = config;
-    report = analyze(files, [], availablePaths, config);
+    report = analyze(files, [], availablePaths, undefined, config);
     mode = 'local';
     $('priority').value = 'all';
     notice = undefined;

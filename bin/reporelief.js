@@ -4,21 +4,62 @@ import { resolve, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { configName, maxConfigBytes, parseConfig } from '../src/config.js';
 import { analyze, toMarkdown } from '../src/analyze.js';
-const args = process.argv.slice(2);
-if (args.includes('--help')) {
-  console.log(`Usage: node bin/reporelief.js [directory] [--json] [--changed BASE] [--config PATH]
-       node bin/reporelief.js [directory] --init-checklist [--config PATH]
---config PATH overrides the default .reporeliefrc.json in the scanned directory.
---init-checklist prints Markdown tasks grouped by priority.
-Reads text files only. Never runs project code. Outputs to stdout.`);
-  process.exit(0);
-}
-const checklist = args.includes('--init-checklist');
-const conflict = args.find(arg => arg === '--json' || arg === '--changed');
-if (checklist && conflict) {
-  console.error(`RepoRelief: ${conflict} and --init-checklist cannot be used together.`);
+import { parseArgs } from 'node:util';
+
+function usageError(message) {
+  console.error('RepoRelief: ' + message);
   process.exit(1);
 }
+
+const priorities = ['high', 'medium', 'low'];
+let parsed;
+try {
+  parsed = parseArgs({
+    allowPositionals: true,
+    options: {
+      help: { type: 'boolean' },
+      json: { type: 'boolean' },
+      changed: { type: 'string' },
+      format: { type: 'string' },
+      'fail-on': { type: 'string' },
+      'init-checklist': { type: 'boolean' },
+      config: { type: 'string' }
+    }
+  });
+} catch (error) {
+  usageError(error.message);
+}
+const { values, positionals } = parsed;
+if (values.help) {
+  console.log(`Usage: reporelief [directory] [--format table|json|markdown] [--changed BASE]
+                   [--fail-on high|medium|low] [--json] [--config PATH]
+       reporelief [directory] --init-checklist [--config PATH]
+--config PATH overrides the default .reporeliefrc.json in the scanned directory.
+Default output is Markdown. --json aliases --format json.
+--fail-on exits 2 for findings at or above the threshold.
+--init-checklist prints Markdown tasks grouped by priority.
+Test matching is a filename heuristic. Coverage is never measured.`);
+  process.exit(0);
+}
+const checklist = values['init-checklist'];
+const threshold = values['fail-on'];
+const format = values.format ?? (values.json ? 'json' : 'markdown');
+if (checklist) {
+  for (const key of ['json', 'changed', 'format', 'fail-on']) {
+    if (key in values) usageError(`--${key} and --init-checklist cannot be used together.`);
+  }
+}
+if (values.json && format !== 'json') usageError('Conflicting output formats');
+if (!['json', 'markdown', 'table'].includes(format)) usageError('Invalid --format');
+if (threshold !== undefined && !priorities.includes(threshold)) usageError('Invalid --fail-on');
+if (positionals.length > 1) usageError('Expected one directory');
+if (values.changed !== undefined && (!values.changed || values.changed.startsWith('-'))) {
+  usageError('--changed requires a git revision');
+}
+if (values.config !== undefined && (!values.config || values.config.startsWith('-'))) {
+  usageError('--config requires a path');
+}
+const directory = positionals[0] ?? '.';
 let root, config;
 
 async function loadConfig(path, explicit) {
@@ -81,25 +122,49 @@ async function walk(relative = '') {
     }
   }
 }
-try {
-  let directory, configPath, base;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === '--config' || arg === '--changed') {
-      const value = args[++i];
-      if (!value || value.startsWith('-')) throw new Error(`${arg} requires ${arg === '--config' ? 'a path' : 'a git revision'}`);
-      if (arg === '--config') configPath = value;
-      else base = value;
-    } else if (arg === '--json' || arg === '--init-checklist') continue;
-    else if (arg.startsWith('-')) throw new Error(`Unknown option: ${arg}`);
-    else if (directory !== undefined) throw new Error('Expected one directory');
-    else directory = arg;
+function readChanges(base) {
+  const changed = [];
+  const renames = new Map();
+  if (base) {
+    const fields = execFileSync('git', [
+      'diff', '--relative', '--name-status', '--find-renames', '-z', base + '...HEAD', '--', '.'
+    ], { cwd: root, encoding: 'utf8', maxBuffer: 2000000 }).split('\0');
+    for (let i = 0; i < fields.length - 1;) {
+      const status = fields[i++];
+      const path = fields[i++];
+      if (status.startsWith('R')) {
+        const destination = fields[i++];
+        renames.set(path, destination);
+        changed.push(destination);
+      } else changed.push(path);
+    }
   }
-  root = await realpath(resolve(directory ?? '.'));
-  config = await loadConfig(configPath ? resolve(configPath) : join(root, configName), Boolean(configPath));
+  return { changed, renames };
+}
+
+function toTable(report) {
+  const lines = ['Priority  Finding | Evidence | Action'];
+  for (const priority of priorities) {
+    for (const item of report.findings.filter(f => f.priority === priority)) {
+      lines.push([priority.padEnd(8) + '  ' + item.title, item.evidence.join(', '), item.action]
+        .join(' | ').replace(/[\x00-\x1f\x7f]/g, ' '));
+    }
+  }
+  if (!report.findings.length) lines.push('No findings.');
+  lines.push(...report.changePlan.checklist, ...report.changePlan.relatedTests, ...report.limitations);
+  return lines.join('\n');
+}
+
+try {
+  root = await realpath(resolve(directory));
+  config = await loadConfig(values.config === undefined ? join(root, configName) : resolve(values.config), values.config !== undefined);
   await walk();
-  const changed = !base ? [] : execFileSync('git', ['diff', '--name-only', '-z', `${base}...HEAD`, '--'], { cwd: root, encoding: 'utf8', maxBuffer: 2000000 }).split('\0').filter(Boolean);
-  const report = analyze(files, changed, availablePaths, config);
+  const { changed, renames } = readChanges(values.changed);
+  const report = analyze(files, changed, availablePaths, renames, config);
   if (checklist) process.stdout.write(toChecklist(report));
-  else console.log(args.includes('--json') ? JSON.stringify(report, null, 2) : toMarkdown(report));
+  else if (format === 'json') console.log(JSON.stringify(report, null, 2));
+  else console.log(format === 'table' ? toTable(report) : toMarkdown(report));
+  if (threshold && report.findings.some(f => priorities.indexOf(f.priority) <= priorities.indexOf(threshold))) {
+    process.exitCode = 2;
+  }
 } catch (error) { console.error(`RepoRelief: ${error.message}`); process.exitCode = 1; }

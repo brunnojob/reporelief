@@ -89,3 +89,53 @@ test('ignoring a directory keeps its files out of the CLI scan budget', async t 
   assert.equal(unfiltered.status, 1);
   assert.match(unfiltered.stderr, /Scan limit exceeded/);
 });
+
+test('CLI combines configuration with rename review, formats and thresholds', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-config-review-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const git = (...args) => {
+    const result = spawnSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.org',
+      '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  await writeFile(join(root, 'README.md'), '# Setup usage testing\n[page](old.md)');
+  await writeFile(join(root, 'old.md'), '# Unique page');
+  git('init', '-q');
+  git('add', '.');
+  git('commit', '-qm', 'before');
+  git('mv', 'old.md', 'new.md');
+  git('commit', '-qm', 'rename');
+
+  const run = (...args) => spawnSync(process.execPath, [cli, root, '--changed', 'HEAD~1', ...args], { cwd: root, encoding: 'utf8' });
+  const levels = { 'ci.missing': 'off', 'license.missing': 'off', 'docs.link': 'high' };
+  await writeFile(join(root, name), JSON.stringify({ severity: levels }));
+  const result = run('--format', 'json', '--fail-on', 'high');
+  assert.equal(result.status, 2, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.findings.length, 1);
+  assert.equal(report.findings[0].priority, 'high');
+  assert.match(report.findings[0].action, /Git rename suggestion: new\.md/);
+  assert.match(report.changePlan.checklist.join('\n'), /Git rename suggestion: new\.md/);
+
+  await writeFile(join(root, 'alternate.json'), JSON.stringify({ severity: { ...levels, 'docs.link': 'off' } }));
+  const off = run('--config', 'alternate.json', '--format', 'table', '--fail-on', 'low');
+  assert.equal(off.status, 0, off.stderr);
+  assert.match(off.stdout, /No findings/);
+  assert.doesNotMatch(off.stdout, /Git rename suggestion:/);
+
+  await writeFile(join(root, name), JSON.stringify({ severity: levels, ignore: ['new.md'] }));
+  const hidden = run('--json');
+  assert.equal(hidden.status, 0, hidden.stderr);
+  assert.deepEqual(JSON.parse(hidden.stdout).changePlan.changed, []);
+  assert.doesNotMatch(hidden.stdout, /Git rename suggestion:/);
+
+  await writeFile(join(root, name), JSON.stringify({ severity: levels, ignore: ['old.md'] }));
+  const oldHidden = run('--json');
+  assert.equal(oldHidden.status, 0, oldHidden.stderr);
+  assert.equal(JSON.parse(oldHidden.stdout).findings.length, 0);
+  assert.doesNotMatch(oldHidden.stdout, /Git rename suggestion:/);
+
+  const missing = run('--config=');
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /--config requires a path/);
+});

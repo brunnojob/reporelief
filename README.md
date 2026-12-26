@@ -54,7 +54,27 @@ Relative inline links, images and defined reference links are checked against th
 
 ## Quick start
 
-Requires Node.js 22 or later and Git. No npm installation, API key or account required.
+Requires Node.js 22 or later. Only changed-file reviews need Git.
+
+After publication on npm, run `npx --yes reporelief` in a project directory.
+The first download requires network access. The audit itself runs offline.
+To try this checkout before publication, run `npm pack` here and then
+`npx --offline --yes --package=/absolute/path/reporelief-1.0.0.tgz reporelief`
+from the directory to scan.
+
+Use `--format table` for a priority summary, `--format json` (or `--json`) for
+automation, or `--format markdown` for the default plan. Test matches use
+filename and directory heuristics. RepoRelief never measures coverage.
+
+With `--fail-on high|medium|low`, exit status 2 means at least one finding
+met or exceeded the threshold. A successful scan otherwise exits 0.
+Invalid arguments and scan errors exit 1.
+
+A review with `--changed BASE` compares the merge base with HEAD. It checks
+links against the working tree, including links from unchanged pages.
+Git rename suggestions use paths relative to the scan root and appear only
+when the new path exists in the inventory. Review them before editing.
+No files are rewritten.
 
 ```bash
 git clone https://github.com/brunnojob/reporelief.git
@@ -172,5 +192,13 @@ Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Suggested sta
 ## Support the project
 
 If RepoRelief saves you maintenance time, [buy brunnodev a coffee](https://buymeacoffee.com/brunnodev).
+
+## Useful Links
+
+- [All Open-Source](https://brunnodev.store/#community)
+- [brunnodeveloper](https://github.com/brunnnodeveloper)
+- [Brazillian Services](https://brunnojob.tech/)
+- [Youtube](https://www.youtube.com/@brunnojob)
+
 
 MIT · Built by [brunnodev.store](https://brunnodev.store)
