@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RepoRelief project configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "ignore": {
+      "description": "Root-relative path globs. * and ? match within one segment; ** spans zero or more segments.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/path" }
+    },
+    "testPatterns": {
+      "description": "Additional source and test filename mappings. Use the same placeholders in both templates.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "test"],
+        "properties": {
+          "source": { "$ref": "#/$defs/template", "examples": ["packages/{package}/src/{path}.ts"] },
+          "test": { "$ref": "#/$defs/template", "examples": ["packages/{package}/checks/{path}.case.ts"] }
+        }
+      }
+    },
+    "severity": {
+      "description": "Override a rule's default priority, or turn it off.",
+      "type": "object",
+      "properties": {
+        "docs.readme": { "$ref": "#/$defs/level" },
+        "docs.setup": { "$ref": "#/$defs/level" },
+        "docs.testing": { "$ref": "#/$defs/level" },
+        "docs.usage": { "$ref": "#/$defs/level" },
+        "docs.link": { "$ref": "#/$defs/level" },
+        "ci.missing": { "$ref": "#/$defs/level" },
+        "license.missing": { "$ref": "#/$defs/level" },
+        "tests.mapping": { "$ref": "#/$defs/level" },
+        "size": { "$ref": "#/$defs/level" },
+        "debt": { "$ref": "#/$defs/level" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)[^\\\\]+(?<!/)$"
+    },
+    "template": {
+      "allOf": [{ "$ref": "#/$defs/path" }],
+      "description": "{path} is a non-empty relative module path. Optional {package} matches one path segment.",
+      "pattern": "\\{path\\}"
+    },
+    "level": { "enum": ["high", "medium", "low", "off"] }
+  }
+}

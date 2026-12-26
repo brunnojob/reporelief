@@ -1,3 +1,4 @@
+import { configName, maxConfigBytes, parseConfig } from './config.js';
 import { analyze } from './analyze.js';
 import { t, localizeReport, exportMarkdown } from './i18n.js?v=20261115-demo';
 import { createDemo, applyDemoFix, demoFixes } from './sample.js?v=20261115-demo';
@@ -12,6 +13,7 @@ const initialCount = report.summary.findings;
 let sourcePath = 'README.md';
 let localFiles;
 let localPaths;
+let localConfig;
 let busy = false;
 let requestId = 0;
 let notice;
@@ -87,6 +89,7 @@ function runDemo(scroll = true) {
   mode = 'sample';
   localFiles = undefined;
   localPaths = undefined;
+  localConfig = undefined;
   $('folder').value = '';
   $('priority').value = 'all';
   sourcePath = 'README.md';
@@ -134,7 +137,7 @@ $('findings').addEventListener('click', event => {
   $('sample-source').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 $('rerun').addEventListener('click', () => {
-  report = mode === 'sample' ? analyze(demoState.files) : analyze(localFiles, [], localPaths);
+  report = mode === 'sample' ? analyze(demoState.files) : analyze(localFiles, [], localPaths, undefined, localConfig);
   notice = { key: 'auditAgain', vars: { count: report.summary.findings } };
   render();
 });
@@ -149,10 +152,22 @@ $('folder').addEventListener('change', async event => {
     const files = {};
     const availablePaths = [];
     let total = 0;
-    if (selected.length > 10000) throw new Error('tooMany');
+    const relativePath = file => file.webkitRelativePath.split('/').slice(1).join('/');
+    const configFile = selected.find(file => relativePath(file) === configName);
+    let config;
+    try {
+      if (configFile?.size > maxConfigBytes) throw new Error();
+      config = parseConfig(await configFile?.text());
+    } catch { throw new Error('badConfig'); }
+    const retained = [];
     for (const file of selected) {
+      const path = relativePath(file);
+      if (config.ignored(path)) continue;
+      if (retained.length >= 10000) throw new Error('tooMany');
+      retained.push([file, path]);
+    }
+    for (const [file, path] of retained) {
       if (currentRequest !== requestId) return;
-      const path = file.webkitRelativePath.split('/').slice(1).join('/');
       if (/(?:^|\/)(?:node_modules|\.git|dist|vendor|build|coverage|\.venv)(?:\/|$)|(?:^|\/)\.env(?:\.|$)/.test(path)) continue;
       availablePaths.push(path);
       if (file.size > 512000) continue;
@@ -165,13 +180,14 @@ $('folder').addEventListener('change', async event => {
     if (!Object.keys(files).length) throw new Error('noText');
     localFiles = files;
     localPaths = availablePaths;
-    report = analyze(files, [], availablePaths);
+    localConfig = config;
+    report = analyze(files, [], availablePaths, undefined, config);
     mode = 'local';
     $('priority').value = 'all';
     notice = undefined;
   } catch (error) {
     if (currentRequest !== requestId) return;
-    notice = { key: ['tooMany', 'tooLarge', 'noText'].includes(error.message) ? error.message : 'readError' };
+    notice = { key: ['tooMany', 'tooLarge', 'noText', 'badConfig'].includes(error.message) ? error.message : 'readError' };
   } finally {
     if (currentRequest === requestId) { busy = false; render(); }
   }

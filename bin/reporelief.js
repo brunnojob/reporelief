@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { readdir, readFile, realpath } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { configName, maxConfigBytes, parseConfig } from '../src/config.js';
 import { analyze, toMarkdown } from '../src/analyze.js';
 import { parseArgs } from 'node:util';
 
@@ -21,7 +22,8 @@ try {
       changed: { type: 'string' },
       format: { type: 'string' },
       'fail-on': { type: 'string' },
-      'init-checklist': { type: 'boolean' }
+      'init-checklist': { type: 'boolean' },
+      config: { type: 'string' }
     }
   });
 } catch (error) {
@@ -30,8 +32,9 @@ try {
 const { values, positionals } = parsed;
 if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown] [--changed BASE]
-                   [--fail-on high|medium|low] [--json]
-       reporelief [directory] --init-checklist
+                   [--fail-on high|medium|low] [--json] [--config PATH]
+       reporelief [directory] --init-checklist [--config PATH]
+--config PATH overrides the default .reporeliefrc.json in the scanned directory.
 Default output is Markdown. --json aliases --format json.
 --fail-on exits 2 for findings at or above the threshold.
 --init-checklist prints Markdown tasks grouped by priority.
@@ -53,8 +56,23 @@ if (positionals.length > 1) usageError('Expected one directory');
 if (values.changed !== undefined && (!values.changed || values.changed.startsWith('-'))) {
   usageError('--changed requires a git revision');
 }
+if (values.config !== undefined && (!values.config || values.config.startsWith('-'))) {
+  usageError('--config requires a path');
+}
 const directory = positionals[0] ?? '.';
-let root;
+let root, config;
+
+async function loadConfig(path, explicit) {
+  try {
+    const info = await lstat(path);
+    if (!explicit && info.isSymbolicLink()) return parseConfig();
+    if (!info.isFile() || info.size > maxConfigBytes) throw new Error('expected a regular file of at most 512 KB');
+    return parseConfig(await readFile(path, 'utf8'));
+  } catch (error) {
+    if (!explicit && error.code === 'ENOENT') return parseConfig();
+    throw new Error(`${path}: ${error.message}`);
+  }
+}
 const ignored = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'coverage', '.next', '.venv', '__pycache__']);
 const files = {};
 const availablePaths = [];
@@ -88,7 +106,7 @@ function toChecklist({ findings }) {
 async function walk(relative = '') {
   for (const entry of await readdir(join(root, relative), { withFileTypes: true })) {
     const path = relative ? `${relative}/${entry.name}` : entry.name;
-    if (entry.isSymbolicLink() || ignored.has(entry.name) || /^\.env(?:\.|$)/.test(entry.name)) continue;
+    if (entry.isSymbolicLink() || ignored.has(entry.name) || config.ignored(path) || /^\.env(?:\.|$)/.test(entry.name)) continue;
     availablePaths.push(path);
     if (availablePaths.length > 10000) throw new Error('Inventory limit exceeded (10,000 entries).');
     if (entry.isDirectory()) await walk(path);
@@ -139,9 +157,10 @@ function toTable(report) {
 
 try {
   root = await realpath(resolve(directory));
+  config = await loadConfig(values.config === undefined ? join(root, configName) : resolve(values.config), values.config !== undefined);
   await walk();
   const { changed, renames } = readChanges(values.changed);
-  const report = analyze(files, changed, availablePaths, renames);
+  const report = analyze(files, changed, availablePaths, renames, config);
   if (checklist) process.stdout.write(toChecklist(report));
   else if (format === 'json') console.log(JSON.stringify(report, null, 2));
   else console.log(format === 'table' ? toTable(report) : toMarkdown(report));

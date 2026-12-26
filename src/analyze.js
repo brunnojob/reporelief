@@ -1,3 +1,4 @@
+import { configName, parseConfig } from './config.js';
 import { missingMarkdownLinks } from './markdown-links.js';
 
 const sourcePattern =
@@ -64,32 +65,39 @@ export function analyze(
   files,
   changed = [],
   availablePaths = Object.keys(files),
-  renames = new Map()
+  renames = new Map(),
+  config = parseConfig(files[configName])
 ) {
   const entries = Object.entries(files).map(([path, content]) => [
     normalizePath(path),
     content
-  ]);
+  ]).filter(([path]) => !config.ignored(path));
 
   const paths = entries.map(([path]) => path);
-  const inventory = [...new Set(availablePaths.map(normalizePath))];
+  const inventory = [...new Set(availablePaths.map(normalizePath).filter(path => !config.ignored(path)))];
   const codeEntries = entries.filter(([path]) => sourcePattern.test(path));
-  const tests = codeEntries
-    .filter(([path]) => testPattern.test(path))
-    .map(([path]) => path);
-  const sources = codeEntries.filter(([path]) => !testPattern.test(path));
-  const testsByModule = indexTests(tests);
+  const tests = new Set(codeEntries
+    .filter(([path]) => testPattern.test(path) || config.mappings.some(mapping => mapping.test.test(path)))
+    .map(([path]) => path));
+  const sources = codeEntries.filter(([path]) => !tests.has(path));
+  const testsByModule = indexTests([...tests].filter(path => testPattern.test(path)));
+  const testsFor = path => [
+    ...(testsByModule.get(moduleKey(path)) ?? []),
+    ...config.mappings.map(mapping => mapping.related(path)).filter(test => tests.has(test))
+  ];
 
   const findings = [];
 
   const add = (id, priority, title, evidence, action) => {
-    findings.push({ id, priority, title, evidence, action });
+    priority = config.severity[id.split(':', 1)[0]] ?? priority;
+    if (priority !== 'off') findings.push({ id, priority, title, evidence, action });
   };
 
   const linkReviews = [];
   const known = new Set(inventory);
-  const changedSet = new Set(changed.map(normalizePath));
+  const changedSet = new Set(changed.map(normalizePath).filter(path => !config.ignored(path)));
   for (const link of missingMarkdownLinks(entries, inventory)) {
+    if (config.ignored(link.target) || config.severity['docs.link'] === 'off') continue;
     const candidate = renames.get(link.target);
     const suggestion = known.has(candidate) ? candidate : undefined;
     const evidence = `${link.source}:${link.line}: ${link.destination} -> ${link.target}`;
@@ -161,7 +169,7 @@ export function analyze(
   }
 
   const unmatched = sources
-    .filter(([path]) => !testsByModule.has(moduleKey(path)))
+    .filter(([path]) => !testsFor(path).length)
     .map(([path]) => path);
 
   if (unmatched.length) {
@@ -210,7 +218,7 @@ export function analyze(
   const relatedTests = new Set();
 
   for (const [path] of changedSources) {
-    for (const test of testsByModule.get(moduleKey(path)) ?? []) {
+    for (const test of testsFor(path)) {
       relatedTests.add(test);
     }
   }
@@ -226,7 +234,7 @@ export function analyze(
     summary: {
       files: paths.length,
       sourceFiles: sources.length,
-      testFiles: tests.length,
+      testFiles: tests.size,
       findings: findings.length
     },
 
