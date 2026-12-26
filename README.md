@@ -83,6 +83,25 @@ Use `--json` or `--changed` separately for the full report or a change review.
 
 `--changed` uses `git diff BASE...HEAD`. It requires the base revision in the target repository and excludes uncommitted changes. A comparison against the current branch produces no changed files.
 
+## Project configuration
+
+Put `.reporeliefrc.json` in the directory you scan. The CLI and browser use the existing defaults when it is absent. To use a different file in the CLI, pass `--config PATH` (relative to your working directory); this replaces the root config rather than merging with it. An explicitly requested missing file or an invalid config reports an error.
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/brunnojob/reporelief/main/reporelief.schema.json",
+  "ignore": ["**/generated/**", "fixtures/*.snap"],
+  "testPatterns": [
+    { "source": "packages/{package}/src/{path}.ts", "test": "packages/{package}/checks/{path}.case.ts" }
+  ],
+  "severity": { "docs.link": "high", "debt": "off" }
+}
+```
+
+- **Ignore:** Match paths from the scan root with `/` separators. `*` and `?` stay within one segment; a whole `**` segment spans zero or more directories. Ignoring a directory excludes its descendants. Ignored files, links to ignored targets and ignored changes are omitted. Built-in scan limits and exclusions still apply.
+- **Test mappings:** Keep the default filename heuristics and add explicit pairs for source and test files. Both templates use `{path}` once and may use `{package}` once. In the example, `packages/shop/src/auth/user.ts` maps to `packages/shop/checks/auth/user.case.ts`, not another package’s test. A name match is not measured coverage.
+- **Severity:** Set a rule family to `high`, `medium`, `low` or `off`. For example, `docs.link` covers all missing Markdown targets. The [bundled schema](reporelief.schema.json) lists the supported rule names and offers editor completion. RepoRelief never fetches it during a scan.
+
 <details>
 <summary><strong>Explore an example finding</strong></summary>
 
