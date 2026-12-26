@@ -27,11 +27,11 @@ function visibleMarkdown(text) {
       return '';
     }
 
-    return fence ? '' : line.replace(/(`+).*?\1/g, '');
+    return fence ? '' : line.replace(/(`+).*?\1/g, code => ' '.repeat(code.length));
   });
 }
 
-export function missingMarkdownLinks(entries, availablePaths) {
+export function missingMarkdownLinks(entries, availablePaths, { positions = false } = {}) {
   const known = new Set(availablePaths.map(normalize));
 
   const exists = path =>
@@ -42,20 +42,33 @@ export function missingMarkdownLinks(entries, availablePaths) {
   for (const [source, text] of entries.filter(([p]) =>
     /\.(md|markdown)$/i.test(p)
   )) {
-    const lines = visibleMarkdown(text);
+    const editable = positions
+      ? text.replace(/<!--[\s\S]*?(?:-->|$)/g, comment => comment.replace(/[^\r\n]/g, ' '))
+      : text;
+    const lines = visibleMarkdown(editable);
+    if (positions) {
+      for (const [index, line] of lines.entries()) {
+        if (/^(?: {4}|\t)/.test(line)) lines[index] = '';
+      }
+    }
     const definitions = new Map();
 
-    for (const line of lines) {
+    function locate(match, index) {
+      const [start, end] = match.indices[2] ?? match.indices[3];
+      return { destination: match[2] ?? match[3], at: { line: index + 1, start, end } };
+    }
+
+    for (const [index, line] of lines.entries()) {
       const match = line.match(
-        /^ {0,3}\[([^\]]+)\]:\s*(?:<([^>]+)>|(\S+))/
+        /^ {0,3}\[([^\]]+)\]:\s*(?:<([^>]+)>|(\S+))/d
       );
 
       if (match && !definitions.has(labelKey(match[1]))) {
-        definitions.set(labelKey(match[1]), match[2] ?? match[3]);
+        definitions.set(labelKey(match[1]), locate(match, index));
       }
     }
 
-    const check = (destination, line) => {
+    const check = ({ destination, at }, line) => {
       if (/^(?:[a-z][a-z\d+.-]*:|\/|#|\?)/i.test(destination)) return;
 
       const local = destination.split(/[?#]/)[0];
@@ -77,7 +90,9 @@ export function missingMarkdownLinks(entries, availablePaths) {
       const target = normalize(`${directory}/${decoded}`);
 
       if (!exists(target)) {
-        missing.push({ source, line, destination, target });
+        const link = { source, line, destination, target };
+        if (positions) link.at = at;
+        missing.push(link);
       }
     };
 
@@ -86,19 +101,15 @@ export function missingMarkdownLinks(entries, availablePaths) {
 
       // Deliberately bounded Markdown subset: inline links/images (balanced one-level
       // parentheses), reference links/images, and shortcut references with definitions.
-      const pattern = /!?\[([^\]]*)\](?:\(\s*(?:<([^>\n]+)>|((?:\\.|[^\s()\\]|\((?:\\.|[^()])*\))+))(?:\s+["'][^\n]*?["'])?\s*\)|\[([^\]]*)\])?/g;
+      const pattern = /!?\[([^\]]*)\](?:\(\s*(?:<([^>\n]+)>|((?:\\.|[^\s()\\]|\((?:\\.|[^()])*\))+))(?:\s+["'][^\n]*?["'])?\s*\)|\[([^\]]*)\])?/dg;
 
       for (const match of line.matchAll(pattern)) {
         if (match.index > 0 && line[match.index - 1] === '\\') continue;
 
-        const destination =
-          match[2] ??
-          match[3] ??
-          definitions.get(labelKey(match[4] || match[1]));
-
-        if (destination !== undefined) {
-          check(destination, index + 1);
-        }
+        const link = match[2] !== undefined || match[3] !== undefined
+          ? locate(match, index)
+          : definitions.get(labelKey(match[4] || match[1]));
+        if (link) check(link, index + 1);
       }
     });
   }

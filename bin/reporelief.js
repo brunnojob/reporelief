@@ -4,6 +4,7 @@ import { resolve, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { configName, maxConfigBytes, parseConfig } from '../src/config.js';
 import { analyze, toMarkdown } from '../src/analyze.js';
+import { suggestLinkFixes, unifiedDiff, writeLinkFix } from '../src/fix-links.js';
 import { parseArgs } from 'node:util';
 
 function usageError(message) {
@@ -23,7 +24,10 @@ try {
       format: { type: 'string' },
       'fail-on': { type: 'string' },
       'init-checklist': { type: 'boolean' },
-      config: { type: 'string' }
+      config: { type: 'string' },
+      'fix-links': { type: 'boolean' },
+      'dry-run': { type: 'boolean' },
+      write: { type: 'boolean' }
     }
   });
 } catch (error) {
@@ -34,14 +38,25 @@ if (values.help) {
   console.log(`Usage: reporelief [directory] [--format table|json|markdown] [--changed BASE]
                    [--fail-on high|medium|low] [--json] [--config PATH]
        reporelief [directory] --init-checklist [--config PATH]
+       reporelief [directory] --fix-links [--dry-run | --write] [--config PATH]
 --config PATH overrides the default .reporeliefrc.json in the scanned directory.
 Default output is Markdown. --json aliases --format json.
 --fail-on exits 2 for findings at or above the threshold.
 --init-checklist prints Markdown tasks grouped by priority.
+--fix-links previews a unified diff. Add --write to apply the suggested edits.
 Test matching is a filename heuristic. Coverage is never measured.`);
   process.exit(0);
 }
 const checklist = values['init-checklist'];
+const fixLinks = values['fix-links'];
+if (fixLinks) {
+  for (const key of ['json', 'changed', 'format', 'fail-on', 'init-checklist']) {
+    if (key in values) usageError('--' + key + ' and --fix-links cannot be used together.');
+  }
+  if (values.write && values['dry-run']) usageError('--dry-run and --write cannot be used together.');
+} else if (values.write || values['dry-run']) {
+  usageError('--dry-run and --write require --fix-links.');
+}
 const threshold = values['fail-on'];
 const format = values.format ?? (values.json ? 'json' : 'markdown');
 if (checklist) {
@@ -76,6 +91,7 @@ async function loadConfig(path, explicit) {
 const ignored = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'coverage', '.next', '.venv', '__pycache__']);
 const files = {};
 const availablePaths = [];
+const directories = new Set();
 let bytes = 0;
 
 function codeSpan(value) {
@@ -109,7 +125,10 @@ async function walk(relative = '') {
     if (entry.isSymbolicLink() || ignored.has(entry.name) || config.ignored(path) || /^\.env(?:\.|$)/.test(entry.name)) continue;
     availablePaths.push(path);
     if (availablePaths.length > 10000) throw new Error('Inventory limit exceeded (10,000 entries).');
-    if (entry.isDirectory()) await walk(path);
+    if (entry.isDirectory()) {
+      directories.add(path);
+      await walk(path);
+    }
     else if (entry.isFile()) {
       if (/\.(png|jpg|gif|zip|pdf|lock|woff2?)$/i.test(entry.name)) continue;
       const { stat } = await import('node:fs/promises');
@@ -122,6 +141,34 @@ async function walk(relative = '') {
     }
   }
 }
+async function repairLinks() {
+  const { fixes, unresolved } = config.severity['docs.link'] === 'off'
+    ? { fixes: [], unresolved: [] }
+    : suggestLinkFixes(files, availablePaths, { directories, ignored: config.ignored });
+  process.stdout.write(fixes.map(unifiedDiff).join(''));
+  for (const { source, line, destination, matches } of unresolved) {
+    const reason = matches.length ? 'equally close: ' + matches.join(', ') : 'no matching path';
+    console.error('No suggestion: %s:%d: %s (%s)', source, line, destination, reason);
+  }
+
+  let links = 0;
+  for (const fix of fixes) {
+    if (values.write) {
+      try {
+        if (!(await writeLinkFix(root, fix))) throw new Error('file changed during the scan or is not UTF-8');
+      } catch (error) {
+        console.error('Not written: %s (%s).', fix.path, error.message);
+        process.exitCode = 1;
+        continue;
+      }
+    }
+    links += fix.links;
+  }
+  const count = links + (links === 1 ? ' link' : ' links');
+  console.error(values.write ? 'Updated ' + count + '.' :
+    'Dry run: ' + count + ' can be updated.' + (links ? ' Add --write to edit the files.' : ''));
+}
+
 function readChanges(base) {
   const changed = [];
   const renames = new Map();
@@ -159,6 +206,11 @@ try {
   root = await realpath(resolve(directory));
   config = await loadConfig(values.config === undefined ? join(root, configName) : resolve(values.config), values.config !== undefined);
   await walk();
+  if (fixLinks) await repairLinks();
+  else report();
+} catch (error) { console.error('RepoRelief: %s', error.message); process.exitCode = 1; }
+
+function report() {
   const { changed, renames } = readChanges(values.changed);
   const report = analyze(files, changed, availablePaths, renames, config);
   if (checklist) process.stdout.write(toChecklist(report));
@@ -167,4 +219,4 @@ try {
   if (threshold && report.findings.some(f => priorities.indexOf(f.priority) <= priorities.indexOf(threshold))) {
     process.exitCode = 2;
   }
-} catch (error) { console.error(`RepoRelief: ${error.message}`); process.exitCode = 1; }
+}
