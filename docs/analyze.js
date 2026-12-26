@@ -63,7 +63,8 @@ function indexTests(tests) {
 export function analyze(
   files,
   changed = [],
-  availablePaths = Object.keys(files)
+  availablePaths = Object.keys(files),
+  renames = new Map()
 ) {
   const entries = Object.entries(files).map(([path, content]) => [
     normalizePath(path),
@@ -85,15 +86,25 @@ export function analyze(
     findings.push({ id, priority, title, evidence, action });
   };
 
+  const linkReviews = [];
+  const known = new Set(inventory);
+  const changedSet = new Set(changed.map(normalizePath));
   for (const link of missingMarkdownLinks(entries, inventory)) {
+    const candidate = renames.get(link.target);
+    const suggestion = known.has(candidate) ? candidate : undefined;
+    const evidence = `${link.source}:${link.line}: ${link.destination} -> ${link.target}`;
+    if (suggestion || changedSet.has(link.source) || changedSet.has(link.target)) {
+      linkReviews.push(`Missing from inventory: ${evidence}` +
+        (suggestion ? `. Git rename suggestion: ${suggestion}` : ''));
+    }
     add(
       `docs.link:${link.source}:${link.line}:${link.target}`,
       'medium',
       'Repair a missing local Markdown target',
-      [
-        `${link.source}:${link.line}: ${link.destination} -> ${link.target}`
-      ],
-      'Restore the target or update the link relative to the source file directory. Only local path existence is checked.'
+      [evidence],
+      suggestion
+        ? `Git rename suggestion: ${suggestion} (repository path). Verify before updating the link.`
+        : 'Restore the target or update the link relative to the source file directory. Only local path existence is checked.'
     );
   }
 
@@ -195,7 +206,6 @@ export function analyze(
     }
   }
 
-  const changedSet = new Set(changed.map(normalizePath));
   const changedSources = sources.filter(([path]) => changedSet.has(path));
   const relatedTests = new Set();
 
@@ -227,6 +237,7 @@ export function analyze(
       relatedTests: [...relatedTests],
       checklist: changedSet.size
         ? [
+            ...linkReviews,
             'Explain the user-visible behavior change.',
             'Verify failure paths and backward compatibility.',
             'Run relevant tests, then the project check suite.',
@@ -258,7 +269,7 @@ export function toMarkdown(report) {
       '',
       ...finding.evidence.map(item => `- ${singleLine(item)}`),
       '',
-      finding.action,
+      singleLine(finding.action),
       ''
     ]),
     '## Change review',
