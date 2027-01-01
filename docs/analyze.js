@@ -21,6 +21,21 @@ const scratchName = /^(?:tmp|temp|logs?|backups?|old)$/i;
 // A placeholder file such as .gitkeep or __init__.py keeps an empty directory on purpose.
 const markerFile = /^(?:\.[^/]*|__init__\.py|py\.typed)$/;
 
+// Scripts are recognized from their path, their content and, in the CLI, their file mode.
+const shellScriptPattern = /\.(?:sh|bash|zsh|ksh|dash)$/i;
+const scriptExtension = /\.(?:[cm]?[jt]sx?|py|rb|pl|php|sh|bash|zsh|ksh|dash)$/i;
+const interpreterLines = new Map([
+  ['js', '#!/usr/bin/env node'], ['mjs', '#!/usr/bin/env node'], ['cjs', '#!/usr/bin/env node'],
+  ['py', '#!/usr/bin/env python3'], ['rb', '#!/usr/bin/env ruby'], ['pl', '#!/usr/bin/env perl'],
+  ['sh', '#!/bin/sh'], ['ksh', '#!/usr/bin/env ksh'], ['dash', '#!/usr/bin/env dash'],
+  ['php', '#!/usr/bin/env php'], ['bash', '#!/usr/bin/env bash'], ['zsh', '#!/usr/bin/env zsh']
+]);
+
+function interpreterLine(path) {
+  const dot = path.lastIndexOf('.');
+  return dot > path.lastIndexOf('/') ? interpreterLines.get(path.slice(dot + 1).toLowerCase()) : undefined;
+}
+
 function emptyCatchLines(path, content) {
   if (!content.includes('catch') || !/\.(?:[cm]?[jt]s|[jt]sx)$/i.test(path) || generatedPath.test(path) || /@generated\b/.test(content.slice(0, 500))) return [];
 
@@ -266,8 +281,9 @@ function declaredLicense(manifest) {
 // Encodings and algorithms such as UTF-8 or SHA-256 look like keys but are not tickets.
 const issueReference = /(?<![\w&])#\d+\b|\/issues\/\d+\b|\b(?!(?:UTF|UCS|ISO|SHA|AES|RSA|MD|ES|ECMA|HTTP|TLS|SSL|IPV)-)[A-Z][A-Z0-9]+-\d+\b/;
 
-const nodeVersionFiles = ['.nvmrc', '.node-version', 'package.json'];
-const pythonVersionFiles = ['.python-version', 'pyproject.toml', 'setup.cfg', 'setup.py'];
+const nodeVersionFiles = ['.nvmrc', '.node-version', '.tool-versions', 'package.json'];
+const pythonVersionFiles = ['.python-version', '.tool-versions', 'pyproject.toml', 'setup.cfg', 'setup.py'];
+const toolVersionsFile = /(?:^|\/)\.tool-versions$/;
 const packageLockfiles = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lockb', 'bun.lock']);
 
 // Look for a runtime version next to a manifest and in the directories above it,
@@ -279,6 +295,15 @@ function declaresVersion(manifestPath, versionFiles, names) {
     if (!parts.length) return false;
     parts.pop();
   }
+}
+
+// An asdf or mise .tool-versions file pins one runtime per line, as in "nodejs 22.0.0".
+// Only a line that names the runtime and a version declares that runtime.
+function declaresTool(content, tools) {
+  return content.split(/\r\n|\n|\r/).some(line => {
+    const [tool, ...versions] = line.replace(/#.*/, '').trim().split(/\s+/);
+    return tools.includes(tool) && versions.some(Boolean);
+  });
 }
 
 // Read the two facts needed from a pyproject.toml: does it describe a project, and for which Python?
@@ -374,7 +399,7 @@ export function analyze(
   config = parseConfig(files[configName], parseIgnoreFile(files[ignoreFileName])),
   // The copyright check needs the year from the caller, so equal input gives an equal report.
   // Sizes maps paths to bytes, including files that are not read as text.
-  { includeLocations = false, currentYear, scoped = false, sizes = new Map(), directories = new Set() } = {}
+  { includeLocations = false, currentYear, scoped = false, sizes = new Map(), directories = new Set(), executables = new Set() } = {}
 ) {
   const entries = Object.entries(files).map(([path, content]) => [
     normalizePath(path),
@@ -655,10 +680,14 @@ export function analyze(
     .filter(([path]) => /(?:^|\/)package\.json$/.test(path))
     .map(([path, content]) => [path, { content, manifest: parseManifest(content) }]));
   const versionFiles = new Set(inventory.filter(path =>
-    /(?:^|\/)(?:package\.json|\.nvmrc|\.node-version)$/.test(path) && !directories.has(path) && !knownDirs.has(path)));
+    /(?:^|\/)(?:package\.json|\.nvmrc|\.node-version|\.tool-versions)$/.test(path) && !directories.has(path) && !knownDirs.has(path)));
   // Check each supplied declaration once, even when many workspace packages share it.
   for (const [path, content] of entries) {
     if (!versionFiles.has(path)) continue;
+    if (toolVersionsFile.test(path) && !declaresTool(content, ['nodejs', 'node'])) {
+      versionFiles.delete(path);
+      continue;
+    }
     const version = manifests.has(path) ? manifests.get(path).manifest?.engines?.node : content;
     if (typeof version !== 'string' || !version.trim()) versionFiles.delete(path);
   }
@@ -778,7 +807,9 @@ export function analyze(
     if (pyproject?.project || (name === 'requirements.txt' && !/(?:^|\/)docs?\/$/i.test(directory) && !pythonManifests.has(directory)))
       pythonManifests.set(directory, path);
     if (pythonVersions.has(path) && !(pyproject ? pyproject.version
-      : name === '.python-version' ? content.trim() : declaresSetupVersion(name, content))) pythonVersions.delete(path);
+      : name === '.python-version' ? content.trim()
+      : name === '.tool-versions' ? declaresTool(content, ['python'])
+      : declaresSetupVersion(name, content))) pythonVersions.delete(path);
   }
   for (const path of pythonManifests.values()) {
     if (declaresVersion(path, pythonVersions, pythonVersionFiles)) continue;
@@ -1000,23 +1031,45 @@ export function analyze(
   }
 
   // Either file is enough to keep line endings consistent.
-  if (!known.has('.gitattributes') && !known.has('.editorconfig')) {
-    const mixed = entries
+  const mixed = known.has('.gitattributes') || known.has('.editorconfig')
+    ? []
+    : entries
       .map(([path, content]) => ({ path, ...countLineEndings(content) }))
       .filter(({ crlf, lf }) => crlf && lf);
-    if (mixed.length) {
+  if (mixed.length) {
+    add(
+      'files.line-endings',
+      'low',
+      'Set a line ending rule for files with mixed endings',
+      mixed.map(({ path, crlf, lf }) => `${path}: ${crlf} CRLF, ${lf} LF`),
+      'Add a root .gitattributes with "* text=auto" or an .editorconfig with end_of_line, then normalize these files.',
+      mixed.map(({ path }) => ({ path }))
+    );
+  }
+
+  // A root .gitattributes that never asks Git to normalize text keeps whatever endings each
+  // platform wrote. Only a full audit can judge the repository-wide files, not a diff.
+  const gitattributes = entries.find(([path]) => path === '.gitattributes');
+  if (!scoped && gitattributes) {
+    const normalizes = gitattributes[1].split(/\r?\n/).some(line => {
+      const rule = line.trim();
+      if (!rule || rule.startsWith('#')) return false;
+      return /\s(?:text=auto|eol=(?:lf|crlf))(?=\s|$)/.test(rule);
+    });
+    if (!normalizes) {
       add(
-        'files.line-endings',
+        'files.text-auto',
         'low',
-        'Set a line ending rule for files with mixed endings',
-        mixed.map(({ path, crlf, lf }) => `${path}: ${crlf} CRLF, ${lf} LF`),
-        'Add a root .gitattributes with "* text=auto" or an .editorconfig with end_of_line, then normalize these files.',
-        mixed.map(({ path }) => ({ path }))
+        'Let Git normalize text files through .gitattributes',
+        ['.gitattributes: no "text=auto" or "eol=" rule'],
+        'Add a line such as "* text=auto" to the root .gitattributes so Git stores text files with LF endings whatever the editor writes.',
+        [{ path: '.gitattributes' }]
       );
     }
   }
 
   // Flag mixed tab/space indentation inside source files or across pure-tab vs pure-space files of the same extension when no root .editorconfig exists.
+  const mixedIndent = [];
   if (!known.has('.editorconfig')) {
     const indented = codeEntries
       .filter(([path]) => !generatedPath.test(path))
@@ -1030,11 +1083,11 @@ export function analyze(
       if (item.tabs) styles.tabs = true;
       else styles.spaces = true;
     }
-    const mixedIndent = indented.filter(item => {
+    mixedIndent.push(...indented.filter(item => {
       if (item.tabs && item.spaces) return true;
       const styles = pureStylesByExt.get(item.ext);
       return Boolean(styles && styles.tabs && styles.spaces);
-    });
+    }));
     if (mixedIndent.length) {
       add(
         'files.indentation',
@@ -1046,6 +1099,22 @@ export function analyze(
         mixedIndent.map(({ path, first }) => (first ? { path, line: first } : { path }))
       );
     }
+  }
+
+  // Neither file exists, and the repository already mixes line endings or indentation, so each
+  // editor and platform decides on its own. Consistent repositories stay quiet, and a
+  // --changed run reports the diff instead of this repository-wide gap.
+  if (!scoped && !known.has('.gitattributes') && !known.has('.editorconfig') && (mixed.length || mixedIndent.length)) {
+    const evidence = [];
+    if (mixed.length) evidence.push(`${mixed.length} text file${mixed.length === 1 ? '' : 's'} with mixed CRLF and LF endings`);
+    if (mixedIndent.length) evidence.push(`${mixedIndent.length} source file${mixedIndent.length === 1 ? '' : 's'} with mixed tabs and spaces`);
+    add(
+      'files.formatting-config',
+      'low',
+      'Declare the formatting rules contributors should share',
+      evidence,
+      'Add a root .editorconfig with end_of_line, indent_style and indent_size, or a root .gitattributes with "* text=auto", so editors and Git agree across platforms.'
+    );
   }
 
   const trailingWhitespace = [];
@@ -1075,6 +1144,62 @@ export function analyze(
       missingFinalNewline.map(path => `${path}: missing final newline`),
       'End each file with a newline character so tools and diffs handle it consistently.',
       missingFinalNewline.map(path => ({ path }))
+    );
+  }
+
+  // Only paths, contents and (in the CLI) file modes are known, so a script counts as
+  // executable when package.json "bin" declares it, it sits in a bin/ folder, it has a
+  // shell script extension, or the file mode is executable. A leading shebang also marks a
+  // file as a script. A carriage return in the shebang line breaks execution on Unix.
+  const declaredBin = new Set();
+  for (const [path, { manifest }] of manifests) {
+    const bin = manifest?.bin;
+    const targets = typeof bin === 'string' ? [bin] : bin && typeof bin === 'object' && !Array.isArray(bin) ? Object.values(bin) : [];
+    for (const target of targets) {
+      const resolved = typeof target === 'string' && target.trim() && !/^(?:[a-z][a-z\d+.-]*:|[\\/])/i.test(target.trim())
+        ? resolveScriptPath(path, target.trim()) : null;
+      if (!resolved) continue;
+      declaredBin.add(resolved);
+      if (!/\.[^/]+$/.test(resolved)) for (const ext of ['.js', '.mjs', '.cjs', '.sh']) declaredBin.add(resolved + ext);
+    }
+  }
+  const executablePaths = new Set([...executables].map(normalizePath));
+  const scriptFiles = [];
+  for (const [path, content] of entries) {
+    if (!content || generatedPath.test(path) || /(?:^|\/)node_modules\//.test(path)) continue;
+    const shebang = content.startsWith('#!');
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    const executable = declaredBin.has(path) ||
+      (/(?:^|\/)bin\/[^/]+$/.test(path) && (scriptExtension.test(path) || !/\.[^/]+$/.test(name))) ||
+      shellScriptPattern.test(path) || (executablePaths.has(path) && scriptExtension.test(path));
+    if (!executable && !shebang) continue;
+    scriptFiles.push({ path, content, shebang, executable });
+  }
+  const missingShebang = scriptFiles.filter(({ executable, shebang }) => executable && !shebang);
+  if (missingShebang.length) {
+    add(
+      'files.shebang',
+      'low',
+      'Add a shebang line to executable scripts',
+      missingShebang.map(({ path }) => {
+        const interpreter = interpreterLine(path);
+        return interpreter ? `${path}: no shebang line; start the file with ${interpreter}` : `${path}: no shebang line`;
+      }),
+      'Start each executable script with an interpreter line such as #!/usr/bin/env node or #!/bin/sh, so the shell knows which runtime to use.',
+      missingShebang.map(({ path }) => ({ path, line: 1 }))
+    );
+  }
+  const crlfScripts = scriptFiles
+    .map(({ path, content }) => ({ path, ...countLineEndings(content) }))
+    .filter(({ crlf }) => crlf);
+  if (crlfScripts.length) {
+    add(
+      'files.script-crlf',
+      'low',
+      'Save executable scripts with LF line endings',
+      crlfScripts.map(({ path, crlf }) => `${path}: ${crlf} CRLF ${crlf === 1 ? 'line' : 'lines'}`),
+      'Normalize these scripts to LF. A carriage return at the end of the shebang line makes /usr/bin/env and /bin/sh look for an interpreter whose name ends in \\r.',
+      crlfScripts.map(({ path }) => ({ path }))
     );
   }
 

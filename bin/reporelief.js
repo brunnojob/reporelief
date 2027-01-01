@@ -287,6 +287,8 @@ const files = {};
 const availablePaths = [];
 const directories = new Set();
 const sizes = new Map();
+// Files with an execute bit, where the platform reports one.
+const executables = new Set();
 let bytes = 0;
 
 function codeSpan(value) {
@@ -328,8 +330,9 @@ async function walk(relative = '', scope = null) {
       await walk(path, scope);
     }
     else if (entry.isFile() && (scope === null || scope.has(path))) {
-      const { size } = await stat(join(root, path));
+      const { size, mode } = await stat(join(root, path));
       if (size > config.maxFileBytes) sizes.set(path, size);
+      if (mode & 0o111) executables.add(path);
       if (/\.(png|jpg|gif|zip|pdf|lock|woff2?)$/i.test(entry.name) || size > 512000) continue;
       const buffer = await readFile(join(root, path));
       if (buffer.includes(0)) continue;
@@ -573,7 +576,7 @@ async function report(scope) {
   skipManagedFiles();
   const report = analyze(files, changed, availablePaths, renames, config, {
     includeLocations: ['sarif', 'html', 'csv'].includes(format), currentYear: new Date().getFullYear(),
-    scoped: scope !== null, sizes, directories
+    scoped: scope !== null, sizes, directories, executables
   });
   const score = healthScore(report.findings);
   if (values.score) report.score = score;
