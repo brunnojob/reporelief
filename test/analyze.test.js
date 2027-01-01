@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { analyze, toMarkdown } from '../src/analyze.js';
 test('empty repository reports evidence and actionable basics', () => {
  const report = analyze({});
- assert.deepEqual(report.findings.map(f => f.id), ['docs.readme', 'ci.missing', 'license.missing', 'community.contributing', 'community.security', 'community.code-of-conduct', 'community.pr-template', 'community.issue-template']);
+ assert.deepEqual(report.findings.map(f => f.id), ['docs.readme', 'ci.missing', 'license.missing', 'community.contributing', 'community.changelog', 'community.security', 'community.code-of-conduct', 'community.pr-template', 'community.issue-template']);
  assert.match(toMarkdown(report), /No root README/);
 });
 test('recognizes setup, CI, license and matching test names', () => {
- const report = analyze({'README.md':'Setup Usage Testing\n', 'LICENSE':'MIT\n', 'CONTRIBUTING.md':'', 'SECURITY.md':'', 'CODE_OF_CONDUCT.md':'', 'PULL_REQUEST_TEMPLATE.md':'', 'ISSUE_TEMPLATE.md':'', '.github/workflows/ci.yml':'name: CI\n', 'src/cart.js':'export const total = 1;\n', 'test/cart.test.js':'test()\n'}, ['src/cart.js']);
+ const report = analyze({'README.md':'Setup Usage Testing\n', 'LICENSE':'MIT\n', 'CONTRIBUTING.md':'', 'CHANGELOG.md':'', 'SECURITY.md':'', 'CODE_OF_CONDUCT.md':'', 'PULL_REQUEST_TEMPLATE.md':'', 'ISSUE_TEMPLATE.md':'', '.github/workflows/ci.yml':'name: CI\n', 'src/cart.js':'export const total = 1;\n', 'test/cart.test.js':'test()\n'}, ['src/cart.js']);
  assert.equal(report.findings.length, 0);
  assert.deepEqual(report.changePlan.relatedTests, ['test/cart.test.js']);
 });

@@ -66,6 +66,7 @@
         "license.missing": { "$ref": "#/$defs/level" },
         "license.mismatch": { "$ref": "#/$defs/level" },
         "community.contributing": { "$ref": "#/$defs/level" },
+        "community.changelog": { "$ref": "#/$defs/level" },
         "community.security": { "$ref": "#/$defs/level" },
         "community.code-of-conduct": { "$ref": "#/$defs/level" },
         "community.pr-template": { "$ref": "#/$defs/level" },

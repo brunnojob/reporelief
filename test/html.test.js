@@ -102,11 +102,11 @@ test('empty findings render a clean report without filter controls', () => {
 
 test('HTML includes the change review, limits and optional health score', () => {
   const html = run(example, '--score', '--format', 'html');
-  assert.match(html, /Health score: <strong>70\/100 \(C\)<\/strong> · Points lost: ci\.missing -15/);
+  assert.match(html, /Health score: <strong>69\/100 \(D\)<\/strong> · Points lost: ci\.missing -15/);
   assert.match(html, /<h2>Change review<\/h2>/);
   assert.match(html, /<h2>Limits<\/h2>/);
   assert.match(html, /<h2>docs\/guide\.md <span class="count">1<\/span><\/h2>/);
-  assert.match(html, /<h2>Repository-wide <span class="count">7<\/span><\/h2>/);
+  assert.match(html, /<h2>Repository-wide <span class="count">8<\/span><\/h2>/);
   assert.equal(run(example, '--format', 'html').includes('Health score:'), false);
 });
 

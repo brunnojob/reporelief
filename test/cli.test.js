@@ -31,7 +31,7 @@ test('checklist groups actionable evidence by priority in a stable order', async
     await writeFile(join(root, 'src/a.js'), '');
     await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](guide.md)\n');
     await writeFile(join(root, 'LICENSE'), '');
-    for (const name of ['CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) await writeFile(join(root, name), '');
+    for (const name of ['CONTRIBUTING.md', 'CHANGELOG.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) await writeFile(join(root, name), '');
 
     const output = run(root, '--init-checklist');
     assert.equal(run('--init-checklist', root), output);
@@ -59,7 +59,7 @@ test('checklist skips empty groups and keeps each finding on a single task line'
     await mkdir(join(root, '.github/workflows'), { recursive: true });
     await writeFile(join(root, '.github/workflows/ci.yml'), '');
     await writeFile(join(root, 'LICENSE'), '');
-    for (const name of ['CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) await writeFile(join(root, name), '');
+    for (const name of ['CONTRIBUTING.md', 'CHANGELOG.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) await writeFile(join(root, name), '');
     await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n');
     assert.equal(run(root, '--init-checklist'), '');
     await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](a%0A%60b.md)\n');
@@ -303,8 +303,8 @@ test('rule filters apply to every report format, checklists, scores and threshol
 test('--fail-on exits 2 at or above every severity threshold and 0 below it', () => {
   const example = fileURLToPath(new URL('../examples/neglected-repo', import.meta.url));
   const audit = (...flags) => spawnSync(process.execPath, [fileURLToPath(cli), example, ...flags], { encoding: 'utf8' });
-  // The fixture reports one high, two medium and five low findings.
-  const lowOnly = ['--only', 'community.contributing,community.security,community.code-of-conduct,community.pr-template,community.issue-template'];
+  // The fixture reports one high, two medium and six low findings.
+  const lowOnly = ['--only', 'community.contributing,community.changelog,community.security,community.code-of-conduct,community.pr-template,community.issue-template'];
   assert.equal(audit(...lowOnly, '--fail-on', 'low').status, 2);
   assert.equal(audit(...lowOnly, '--fail-on', 'medium').status, 0);
   assert.equal(audit(...lowOnly, '--fail-on', 'high').status, 0);

@@ -127,7 +127,7 @@ test('CLI reports shebang and CRLF script findings in the JSON report', async t 
   await writeFile(join(root, '.reporeliefrc.json'), JSON.stringify({
     severity: {
       'docs.readme': 'off', 'ci.missing': 'off', 'ci.npm-test': 'off', 'ci.npm-lint': 'off', 'ci.npm-build': 'off',
-      'ci.node-version': 'off', 'license.missing': 'off', 'community.contributing': 'off', 'community.security': 'off',
+      'ci.node-version': 'off', 'license.missing': 'off', 'community.contributing': 'off', 'community.changelog': 'off', 'community.security': 'off',
       'community.code-of-conduct': 'off', 'community.pr-template': 'off', 'community.issue-template': 'off',
       'size': 'off', 'tests.mapping': 'off', 'files.final-newline': 'off'
     }
