@@ -81,3 +81,24 @@ test('findings can be configured, located, translated and reproduced in the brow
 test('Unicode line separators in prose do not interrupt Markdown analysis', () => {
   assert.deepEqual(evidence('ordinary\u2028prose\nnext\u2029paragraph'), []);
 });
+
+test('JSON in nested quotes is checked without the quote markers', () => {
+  assert.deepEqual(evidence('> > ~~~json\n> > {"a": 1}\n> > ~~~'), []);
+  assert.deepEqual(evidence('>> ~~~json\n>> {\n>>   "a": 1,,\n>> }\n>> ~~~'),
+    ['docs/README.md:3: expected a double-quoted key but found ,']);
+});
+
+test('leaving an inner quote ends its fence before links in the outer quote', () => {
+  const text = '> > ~~~md\n> > [sample](sample.md)\n> [guide](./missing.md)';
+  for (const scan of [analyze, browserAnalyze]) {
+    const { findings } = scan({ 'docs/README.md': text });
+    assert.deepEqual(findings.filter(f => f.id.startsWith('docs.link:')).flatMap(f => f.evidence),
+      ['docs/README.md:3: ./missing.md -> docs/missing.md']);
+  }
+});
+
+test('an extra quote marker inside fenced code is literal', () => {
+  assert.deepEqual(evidence('> ~~~md\n> > ~~~\n> ~~~'), []);
+  assert.deepEqual(evidence('> ~~~json\n> > {}\n> ~~~'),
+    ['docs/README.md:2: expected a value but found >']);
+});

@@ -60,8 +60,9 @@ export function fencedBlocks(text) {
 
   for (const [index, line] of text.split(/\r\n|\n|\r/).entries()) {
     const [, container, indent, content] = line.match(/^((?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*)([ \t]*)(.*)$/s);
-    // Leaving a quote ends its code block.
-    if (block?.quoted && !container.includes('>')) {
+    const quoteDepth = container.split('>').length - 1;
+    // A fence ends when any enclosing quote ends.
+    if (block && quoteDepth < block.quoteDepth) {
       block.closed = true;
       block = undefined;
     }
@@ -74,7 +75,8 @@ export function fencedBlocks(text) {
     const column = (container + indent).replaceAll('\t', '    ').length;
 
     if (block) {
-      const fits = marker && marker[0] === block.marker[0] && marker.length >= block.marker.length &&
+      const fits = marker && quoteDepth === block.quoteDepth &&
+        marker[0] === block.marker[0] && marker.length >= block.marker.length &&
         column < block.column + 4;
       if (fits && !info.trim()) {
         block.closed = true;
@@ -84,7 +86,10 @@ export function fencedBlocks(text) {
       }
       // A fence with a language cannot close a block, so the closing one was forgotten.
       if (!fits || !opens || !/^[ \t]*[\w+#.-]+[ \t]*$/.test(info)) {
-        block.lines.push(block.quoted ? line.replace(/^[ \t]*>/, '') : line);
+        // Strip only the enclosing quotes. Extra markers belong to the code.
+        let start = 0;
+        for (let i = 0; i < block.quoteDepth; i++) start = line.indexOf('>', start) + 1;
+        block.lines.push(line.slice(start));
         block.end = index + 1;
         continue;
       }
@@ -95,7 +100,7 @@ export function fencedBlocks(text) {
 
     if (opens) {
       block = {
-        marker, column, line: index + 1, end: index + 1, closed: false, lines: [], quoted: container.includes('>'),
+        marker, column, line: index + 1, end: index + 1, closed: false, lines: [], quoteDepth,
         language: info.trim().split(/\s/)[0].toLowerCase()
       };
       blocks.push(block);
