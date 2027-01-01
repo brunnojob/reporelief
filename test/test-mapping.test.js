@@ -38,3 +38,15 @@ test('changed paths are normalized and explicitly changed tests are deduplicated
   assert.deepEqual(report.changePlan.changed, ['src/price.py', 'tests/test_price.py']);
   assert.deepEqual(report.changePlan.relatedTests, ['tests/test_price.py']);
 });
+
+test('preserves leading underscores in Python module names after test_', () => {
+  const files = {
+    'src/_helpers.py': '',
+    'src/helpers.py': '',
+    'tests/test__helpers.py': ''
+  };
+  const report = analyze(files, ['src/_helpers.py']);
+  assert.deepEqual(report.changePlan.relatedTests, ['tests/test__helpers.py']);
+  assert.deepEqual(report.findings.find(finding => finding.id === 'tests.mapping').evidence, ['src/helpers.py']);
+  assert.deepEqual(analyze(files, ['src/helpers.py']).changePlan.relatedTests, []);
+});

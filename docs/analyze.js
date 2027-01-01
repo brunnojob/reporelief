@@ -79,11 +79,14 @@ const normalizePath = path =>
     .replace(/\/+/g, '/');
 
 function stem(path) {
-  return path
-    .split('/')
-    .at(-1)
+  const name = path.split('/').at(-1);
+  // In test__helpers.py the second underscore belongs to _helpers.py.
+  const prefix = name.endsWith('.py') && name.startsWith('test_')
+    ? /^test_/
+    : /^(?:test|spec)[._-]+/i;
+  return name
     .replace(/\.[^.]+$/, '')
-    .replace(/^(?:test|spec)[._-]+/i, '')
+    .replace(prefix, '')
     .replace(/[._-](?:test|spec)$/i, '')
     .replace(/(?:Tests?|Specs?)$/, '');
 }
