@@ -49,6 +49,15 @@ test('.python-version, setup.cfg and setup.py are accepted instead', () => {
   }
 });
 
+test('.tool-versions declares Python only when it names python with a version', () => {
+  for (const content of ['python 3.12\n', 'python 3.12.1 # pinned\r\n', 'nodejs 22.0.0\npython 3.12\n']) {
+    assert.deepEqual(ids({ 'requirements.txt': 'flask\n', '.tool-versions': content }), [], content);
+  }
+  for (const content of ['', 'nodejs 22.0.0\n', 'python\n', 'python   \n', '# python 3.12\n']) {
+    assert.deepEqual(ids({ 'requirements.txt': 'flask\n', '.tool-versions': content }), ['ci.python-version:requirements.txt'], content);
+  }
+});
+
 test('files that do not describe a Python project are not assessed', () => {
   assert.deepEqual(ids({ 'pyproject.toml': '[tool.ruff]\nline-length = 100\n' }), []);
   assert.deepEqual(ids({ 'docs/requirements.txt': 'mkdocs\n' }), []);
@@ -72,7 +81,7 @@ test('Node.js and Python versions are checked separately in a polyglot repositor
 
 test('a listed file that was not read is not reported as missing, but a directory is', () => {
   const files = { 'api/requirements.txt': 'flask\n' };
-  for (const name of ['.python-version', 'pyproject.toml', 'setup.cfg', 'setup.py']) {
+  for (const name of ['.python-version', '.tool-versions', 'pyproject.toml', 'setup.cfg', 'setup.py']) {
     const paths = [...Object.keys(files), name];
     assert.deepEqual(pythonFindings(files, [], paths), [], name);
     assert.equal(pythonFindings(files, [], [...paths, name + '/child']).length, 1, name);

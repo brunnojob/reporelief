@@ -37,13 +37,24 @@ test('a version declared in a parent directory covers workspace packages, not si
   const packages = { 'packages/one/package.json': manifest({}), 'packages/two/package.json': manifest({}) };
   assert.deepEqual(ids({ ...packages, 'package.json': manifest({ engines: { node: '>=22' } }) }), []);
   assert.deepEqual(ids({ ...packages, '.nvmrc': '22\n' }), []);
+  assert.deepEqual(ids({ ...packages, '.tool-versions': 'nodejs 22.0.0\n' }), []);
   assert.deepEqual(ids({ ...packages, 'packages/one/.nvmrc': '22\n' }), ['ci.node-version:packages/two/package.json']);
+});
+
+test('.tool-versions declares Node.js only when it names a node runtime with a version', () => {
+  for (const content of ['nodejs 22.0.0\n', 'node 22\r\n', 'python 3.12\nnodejs 22 # pinned\n']) {
+    assert.deepEqual(ids({ 'package.json': manifest({}), '.tool-versions': content }), [], content);
+  }
+  for (const content of ['', 'python 3.12\n', 'nodejs\n', 'nodejs   \n', '# nodejs 22\n']) {
+    assert.deepEqual(ids({ 'package.json': manifest({}), '.tool-versions': content }), ['ci.node-version:package.json'], content);
+  }
 });
 
 test('a listed file that was not read is not reported as missing', () => {
   const files = { 'packages/one/package.json': manifest({}) };
   assert.deepEqual(nodeFindings(files, [], [...Object.keys(files), 'package.json']), []);
   assert.deepEqual(nodeFindings(files, [], [...Object.keys(files), '.nvmrc']), []);
+  assert.deepEqual(nodeFindings(files, [], [...Object.keys(files), '.tool-versions']), []);
 });
 
 test('repositories without a valid package.json are not assessed', () => {
@@ -68,7 +79,7 @@ test('severity and ignore apply, and the workbench gives the same translated rep
 
 test('directories named like Node version files cannot satisfy the rule', () => {
   const files = { 'app/package.json': '{}' };
-  for (const name of ['.nvmrc', '.node-version', 'package.json']) {
+  for (const name of ['.nvmrc', '.node-version', '.tool-versions', 'package.json']) {
     const paths = [...Object.keys(files), name];
     assert.equal(nodeFindings(files, [], paths, undefined, undefined, { directories: new Set([name]) }).length, 1);
     assert.equal(nodeFindings(files, [], [...paths, name + '/child']).length, 1);

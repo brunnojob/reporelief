@@ -67,6 +67,44 @@ test('a file with both line endings is reported when no rule covers it', () => {
   assert.deepEqual(found('files.line-endings', { 'crlf.txt': files['crlf.txt'], 'lf.txt': files['lf.txt'] }), []);
 });
 
+test('formatting that already drifts is reported when no root .editorconfig or .gitattributes exists', () => {
+  const files = { 'src/a.js': 'a\r\nb\n', 'src/mix.js': 'function f() {\n\treturn 1;\n  return 2;\n}\n' };
+  const [finding, ...rest] = found('files.formatting-config', files);
+  assert.deepEqual(rest, []);
+  assert.equal(finding.priority, 'low');
+  assert.deepEqual(finding.evidence, [
+    '1 text file with mixed CRLF and LF endings',
+    '1 source file with mixed tabs and spaces'
+  ]);
+  for (const name of ['.editorconfig', '.gitattributes']) {
+    assert.deepEqual(found('files.formatting-config', { ...files, [name]: 'root = true\n' }), [], name);
+  }
+  assert.equal(found('files.formatting-config', { ...files, 'docs/.editorconfig': 'root = true\n' }).length, 1,
+    'only a root file counts');
+  assert.deepEqual(found('files.formatting-config', { 'src/a.js': 'const a = 1;\n' }), [],
+    'a repository with consistent formatting stays quiet');
+  assert.deepEqual(found('files.formatting-config', files, { config: { severity: { 'files.formatting-config': 'off' } } }), []);
+  assert.deepEqual(
+    analyze(files, [], undefined, undefined, undefined, { scoped: true })
+      .findings.filter(f => f.id === 'files.formatting-config'),
+    [], 'a --changed run reports the diff, not the repository-wide gap');
+});
+
+test('.gitattributes without a text=auto or eol rule is noted once', () => {
+  const files = text => ({ 'src/a.js': 'const a = 1;\n', '.gitattributes': text });
+  const [finding, ...rest] = found('files.text-auto', files('*.png binary\n'));
+  assert.deepEqual(rest, []);
+  assert.equal(finding.priority, 'low');
+  assert.deepEqual(finding.evidence, ['.gitattributes: no "text=auto" or "eol=" rule']);
+  assert.equal(found('files.text-auto', files('# * text=auto\n*.png binary\n')).length, 1, 'comments are not rules');
+  for (const invalid of ['* text = auto', '* -text=auto', '* custom-eol=lf']) assert.equal(found('files.text-auto', files(invalid)).length, 1);
+  for (const text of ['* text=auto\n', '* text=auto eol=lf\n', '*.txt text=auto\n', '*.sh eol=lf\n', '*.txt text=auto\r\n']) {
+    assert.deepEqual(found('files.text-auto', files(text)), [], JSON.stringify(text));
+  }
+  assert.deepEqual(found('files.text-auto', { 'src/a.js': '' }), [], 'no root .gitattributes, no finding');
+  assert.deepEqual(found('files.text-auto', files('*.png binary\n'), { config: { severity: { 'files.text-auto': 'off' } } }), []);
+});
+
 test('trailing whitespace and missing final newlines are reported per file', () => {
   const files = {
     'src/a.js': 'const a = 1;  \r\nconst b = 2;\t\r\nconst c = 3;\n',
@@ -105,7 +143,11 @@ test('whitespace and newline rules respect ignore globs and severity', () => {
   assert.deepEqual(whitespace.evidence, ['src/a.js: 1 line with trailing whitespace, first at line 1']);
   assert.deepEqual(report.findings.find(f => f.id === 'files.final-newline').evidence, ['keep.txt: missing final newline']);
   const off = analyze(files, [], undefined, undefined, parseConfig(JSON.stringify({
-    severity: { 'files.trailing-whitespace': 'off', 'files.final-newline': 'off' }
+    severity: {
+      'files.trailing-whitespace': 'off',
+      'files.final-newline': 'off',
+      'files.formatting-config': 'off'
+    }
   })));
   assert.deepEqual(off.findings.filter(f => f.id.startsWith('files.')), []);
 });
@@ -113,7 +155,7 @@ test('whitespace and newline rules respect ignore globs and severity', () => {
 test('all file findings are translated in the Workbench', () => {
   const report = analyze({ 'a.txt': 'a \r\nb\nc', 'src/mix.js': 'function f() {\n\treturn 1;\n  return 2;\n}\n' }, [], undefined, undefined, undefined, { sizes: new Map([['b.bin', 6 * MB]]) });
   const translated = localizeReport(report, 'pt-BR');
-  for (const id of ['files.large', 'files.line-endings', 'files.indentation', 'files.trailing-whitespace', 'files.final-newline']) {
+  for (const id of ['files.large', 'files.formatting-config', 'files.line-endings', 'files.indentation', 'files.trailing-whitespace', 'files.final-newline']) {
     const index = report.findings.findIndex(f => f.id === id);
     assert.notEqual(translated.findings[index].title, report.findings[index].title);
     assert.notEqual(translated.findings[index].action, report.findings[index].action);
