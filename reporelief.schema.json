@@ -62,6 +62,7 @@
         "ci.python-version": { "$ref": "#/$defs/level" },
         "ci.setup-version": { "$ref": "#/$defs/level" },
         "ci.action-version": { "$ref": "#/$defs/level" },
+        "ci.workflow-concurrency": { "$ref": "#/$defs/level" },
         "license.missing": { "$ref": "#/$defs/level" },
         "license.mismatch": { "$ref": "#/$defs/level" },
         "community.contributing": { "$ref": "#/$defs/level" },

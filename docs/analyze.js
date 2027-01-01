@@ -5,7 +5,7 @@ import { fenceProblems } from './markdown-fences.js';
 import { emptyLinks, githubSlug, leakedCodePaths, leakedLocalPaths, markdownWorkflowBadgeUrls, missingMarkdownLinks, orphanedDocs, placeholderSlug, staleInlineCodePaths } from './markdown-links.js';
 import { unversionedSetups } from './setup-versions.js';
 import { placeholderDocs, staleCopyrights, staleVersions } from './stale-text.js';
-import { outdatedActions } from './workflow-actions.js';
+import { missingWorkflowConcurrency, outdatedActions } from './workflow-actions.js';
 
 const sourcePattern =
   /\.(?:[cm]?[jt]sx?|py|go|rs|java|cs|cpp|c|h|rb|php|swift|kt)$/i;
@@ -673,6 +673,17 @@ export function analyze(
       uses.map(({ line, action, major, since }) => `${path}:${line}: ${action}@v${major} -> v${since}`),
       'These major versions need a Node.js runtime that GitHub has retired. Check each action for its latest major release and read its release notes before updating.',
       uses.map(({ line }) => ({ path, line }))
+    );
+  }
+
+  for (const { path, line } of missingWorkflowConcurrency(entries)) {
+    add(
+      `ci.workflow-concurrency:${path}`,
+      'low',
+      'Add a concurrency group to pull request workflows',
+      [`${path}:${line}: pull_request trigger has no concurrency group`],
+      'Add a top-level concurrency block with cancel-in-progress: true so new pushes cancel outdated pull request runs.',
+      [{ path, line }]
     );
   }
 

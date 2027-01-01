@@ -27,7 +27,7 @@ export const demoPresets = {
         files['test/billing.test.js'] = 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { charge } from "../src/billing.js";\ntest("returns the supplied amount", () => assert.equal(charge(20), 20));\n';
       } },
       { id: 'ci', file: '.github/workflows/check.yml', matches: id => id === 'ci.missing', apply(files) {
-        files['.github/workflows/check.yml'] = 'name: Checks\non: [push, pull_request]\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 22\n      - run: node --test\n';
+        files['.github/workflows/check.yml'] = 'name: Checks\non: [push, pull_request]\nconcurrency:\n  group: checks-${{ github.ref }}\n  cancel-in-progress: true\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 22\n      - run: node --test\n';
       } },
       licenseFix('Orbit API'),
       { id: 'markers', file: 'src/billing.js', matches: id => id.startsWith('debt:'), apply(files) {
@@ -53,7 +53,7 @@ export const demoPresets = {
         files['tests/test_billing.py'] = 'import unittest\n\nfrom src.billing import charge\n\n\nclass BillingTest(unittest.TestCase):\n    def test_returns_the_supplied_amount(self):\n        self.assertEqual(charge(20), 20)\n';
       } },
       { id: 'ci', file: '.github/workflows/check.yml', matches: id => id === 'ci.missing', apply(files) {
-        files['.github/workflows/check.yml'] = 'name: Checks\non: [push, pull_request]\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-python@v5\n        with:\n          python-version: "3.12"\n      - run: python -m unittest discover -s tests\n';
+        files['.github/workflows/check.yml'] = 'name: Checks\non: [push, pull_request]\nconcurrency:\n  group: checks-${{ github.ref }}\n  cancel-in-progress: true\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-python@v5\n        with:\n          python-version: "3.12"\n      - run: python -m unittest discover -s tests\n';
       } },
       licenseFix('Comet API'),
       { id: 'markers', file: 'src/billing.py', matches: id => id.startsWith('debt:'), apply(files) {
@@ -82,7 +82,7 @@ export const demoPresets = {
         files['docs/arrivals.md'] += '```\n';
       } },
       { id: 'ci', file: '.github/workflows/check.yml', matches: id => id === 'ci.missing', apply(files) {
-        files['.github/workflows/check.yml'] = 'name: Checks\non: [push, pull_request]\npermissions:\n  contents: read\njobs:\n  docs:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: DavidAnson/markdownlint-cli2-action@v20\n        with:\n          globs: "**/*.md"\n';
+        files['.github/workflows/check.yml'] = 'name: Checks\non: [push, pull_request]\nconcurrency:\n  group: checks-${{ github.ref }}\n  cancel-in-progress: true\npermissions:\n  contents: read\njobs:\n  docs:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: DavidAnson/markdownlint-cli2-action@v20\n        with:\n          globs: "**/*.md"\n';
       } },
       licenseFix('Harbor Handbook')
     ]

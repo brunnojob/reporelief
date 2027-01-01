@@ -91,6 +91,8 @@ const reportText = {
   'Keep one name for each command and point the other scripts at it with npm run, or delete the leftover entry.': 'Mantenha um único nome para cada comando e aponte os outros scripts para ele com npm run, ou remova a entrada duplicada.',
   'Update outdated GitHub Actions': 'Atualizar versões desatualizadas do GitHub Actions',
   'These major versions need a Node.js runtime that GitHub has retired. Check each action for its latest major release and read its release notes before updating.': 'Essas versões principais exigem um runtime do Node.js que o GitHub já desativou. Verifique a versão principal mais recente de cada action e leia as notas de versão antes de atualizar.',
+  'Add a concurrency group to pull request workflows': 'Adicionar um grupo de concorrência aos workflows de pull request',
+  'Add a top-level concurrency block with cancel-in-progress: true so new pushes cancel outdated pull request runs.': 'Adicione um bloco concurrency no nível superior com cancel-in-progress: true para que novos pushes cancelem execuções desatualizadas de pull request.',
   'Declare the supported Node.js version': 'Declarar a versão do Node.js compatível',
   'No engines.node, .nvmrc or .node-version': 'Nenhum engines.node, .nvmrc ou .node-version',
   'Set engines.node to the versions the project is tested with, or add a .nvmrc or .node-version file.': 'Defina engines.node com as versões em que o projeto é testado ou adicione um arquivo .nvmrc ou .node-version.',
@@ -201,6 +203,7 @@ export function translateReportText(value, locale) {
     .replace(/(:\d+: \w+) is not in (\S*\.env\.example)$/, '$1 não está em $2')
     .replace(/(:\d+: ".*" )\(first at line (\d+)\)$/, '$1(primeira ocorrência na linha $2)')
     .replace(/(:\d+: actions\/setup-\w+) has no (\w+-version)$/, '$1 não tem $2')
+    .replace(/(:\d+: pull_request) trigger has no concurrency group$/, '$1 não tem grupo de concorrência')
     .replace(/(:\d+: [`~]{3,}\S*) is never closed$/, '$1 nunca é fechado')
     .replace(/(:\d+: )expected (.+) but found /, (_, start, expected) =>
       `${start}esperado ${jsonParts[expected] ?? expected.replace(' or ', ' ou ')}, mas foi encontrado `)
