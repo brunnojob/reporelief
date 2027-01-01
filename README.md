@@ -80,6 +80,8 @@ Files above 5 MB are a low-priority finding (`files.large`). Set `maxFileSizeMB`
 
 `ci.setup-version` reports `actions/setup-node`, `actions/setup-python` and `actions/setup-go` steps in `.github/workflows/` that set neither a version nor a version file, with the line of each step. It is a low-priority finding. A root `.python-version` file counts for `setup-python`, which reads it by default. The check follows indentation rather than parsing all YAML, so steps whose inputs use aliases or braces are not assessed, and it does not judge how exact a version is.
 
+`ci.workflow-concurrency` reports `.github/workflows/*.yml` and `*.yaml` files triggered on `pull_request` that define no top-level `concurrency:` block (or per-job `concurrency:` on every job). It is a low-priority hint to help cancel outdated runs when new commits are pushed.
+
 `files.json-duplicate-key` reports keys that are repeated in the same object of a `.json` file, with the line of each repeat and of the first one. `JSON.parse()` keeps only the last value without a warning. Comments and trailing commas, as in `tsconfig.json`, are accepted. Repeated `"//"` keys at the root of a `package.json` file and files with unclosed strings, comments, objects or lists are skipped.
 
 `docs.placeholder` flags unfinished text such as “Lorem ipsum”, “TODO:”, “TBD” and “Coming soon” in README and docs Markdown. It skips comments, fenced blocks and inline code.

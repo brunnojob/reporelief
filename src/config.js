@@ -34,6 +34,7 @@ export const rules = [
   { id: 'ci.python-version', severity: 'low', description: 'No supported Python version declared' },
   { id: 'ci.setup-version', severity: 'low', description: 'Workflow setup step without a runtime version' },
   { id: 'ci.action-version', severity: 'medium', description: 'Outdated major version of a GitHub Action' },
+  { id: 'ci.workflow-concurrency', severity: 'low', description: 'Pull request workflow without a concurrency group' },
   { id: 'license.missing', severity: 'medium', description: 'No root license file found' },
   { id: 'license.mismatch', severity: 'medium', description: 'package.json license differs from the license file next to it' },
   { id: 'community.contributing', severity: 'low', description: 'No CONTRIBUTING.md in the root or .github/' },
