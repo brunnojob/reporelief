@@ -53,6 +53,19 @@ use(process.env.NODE_ENV, process.env.CI, process.env.PATH, process.env.npm_pack
   assert.deepEqual(missing('process.env.TOKEN', { path: 'docs/guide.md' }), []);
 });
 
+test('a variable named only inside a string is not a read', () => {
+  assert.deepEqual(missing("const help = 'set process.env.TOKEN first';"), []);
+  assert.deepEqual(missing('const help = "set process.env.TOKEN first";'), []);
+  assert.deepEqual(missing('const help = `set process.env.TOKEN first`;'), []);
+  assert.deepEqual(missing('const help = `escaped \\${process.env.TOKEN}`;'), []);
+  assert.deepEqual(missing('const help = `value ${process.env.TOKEN}, not process.env.OTHER`;'), ['TOKEN']);
+  assert.deepEqual(missing("const token = process.env['TOKEN'];"), ['TOKEN']);
+  assert.deepEqual(missing('help_text = "call os.getenv(\'TOKEN\') first"', { path: 'main.py' }), []);
+  assert.deepEqual(missing("help_text = 'os.environ[\"TOKEN\"]'", { path: 'main.py' }), []);
+  assert.deepEqual(missing('text = f"value {os.getenv(\'TOKEN\')}, not os.getenv(\'OTHER\')"', { path: 'main.py' }), ['TOKEN']);
+  assert.deepEqual(missing('token = os.getenv("TOKEN")', { path: 'main.py' }), ['TOKEN']);
+});
+
 test('exported and commented-out keys are documented', () => {
   const code = 'f(process.env.A, process.env.B, process.env.C, process.env.D)';
   assert.deepEqual(missing(code, { example: 'export A=\r\n# B=optional\r\n  C = 1\r\n# D is described here\r\n' }), ['D']);
