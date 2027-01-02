@@ -946,8 +946,12 @@ export function analyze(
   // Validate contents of supplied GitHub PR and issue templates (respects --only-changed via entries).
   const yamlHasValue = (lines, key, { allowList = false } = {}) => {
     const pattern = new RegExp(`^(["']?)${key}\\1\\s*:(.*)$`);
+    const firstKey = lines.find(line => !/^\s*(?:$|#|---(?:\s|$)|%)/.test(line));
+    if (!firstKey) return false;
+    const indent = firstKey.match(/^ */)[0];
     for (let i = 0; i < lines.length; i++) {
-      const raw = lines[i];
+      if (!lines[i].startsWith(indent)) continue;
+      const raw = lines[i].slice(indent.length);
       if (!raw.trim() || /^\s*#/.test(raw) || /^\s/.test(raw)) continue;
       const match = pattern.exec(raw);
       if (!match) continue;
@@ -958,7 +962,7 @@ export function analyze(
         return Boolean(unquoted);
       }
       for (let j = i + 1; j < lines.length; j++) {
-        const next = lines[j];
+        const next = lines[j].slice(indent.length);
         if (!next.trim() || /^\s*#/.test(next)) continue;
         if (/^\s/.test(next) || (allowList && /^-\s+\S/.test(next))) return true;
         return false;

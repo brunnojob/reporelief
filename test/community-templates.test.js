@@ -184,3 +184,11 @@ test('broken template check honors ignore, severity overrides, CLI SARIF and --o
   assert.equal(changed.status, 0, changed.stderr);
   assert.deepEqual(JSON.parse(changed.stdout).findings.map(f => f.id), [`${broken}:.github/ISSUE_TEMPLATE/bug.md`]);
 });
+
+test('indented YAML root keys count, while nested keys do not', () => {
+  const path = '.github/ISSUE_TEMPLATE/bug.yml';
+  const form = '# issue form\n---\n  name: Bug\n  description: Report a bug\n  body:\n    - type: markdown\n      attributes:\n        value: Thanks\n';
+  assert.deepEqual(brokenFindings({ [path]: form }), []);
+  const nested = form.replace('  description: Report a bug', '  metadata:\n    description: Report a bug');
+  assert.match(brokenFindings({ [path]: nested })[0].evidence[0], /missing description$/);
+});
