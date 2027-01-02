@@ -94,7 +94,7 @@ test('CLI includes duplicate dependency declarations in JSON output', async t =>
     severity: {
       'docs.readme': 'off', 'ci.missing': 'off', 'ci.npm-test': 'off', 'ci.npm-lint': 'off',
       'ci.npm-build': 'off', 'ci.node-version': 'off', 'license.missing': 'off',
-      'community.contributing': 'off', 'community.security': 'off', 'community.code-of-conduct': 'off',
+      'community.contributing': 'off', 'community.changelog': 'off', 'community.security': 'off', 'community.code-of-conduct': 'off',
       'community.pr-template': 'off', 'community.issue-template': 'off',
     },
   }) + '\n');

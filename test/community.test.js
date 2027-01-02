@@ -24,7 +24,7 @@ test('missing community documents produce independent low-priority suggestions',
 test('recognizes root and .github placements, including normalized paths', () => {
   for (const prefix of ['', '.github/', '.github\\']) assert.deepEqual(findings(present(prefix)), []);
   assert.deepEqual(findings({ 'CONTRIBUTING.md': '', '.github/SECURITY.md': '' }).map(f => f.id), [ids[2]]);
-  assert.deepEqual(findings(present('docs/')).map(f => f.id), ids);
+  assert.deepEqual(findings(present('docs/')).map(f => f.id), ids.slice(1));
 });
 
 test('rule settings honor root-file ignores, excluded alternatives and severity overrides', () => {
@@ -47,6 +47,7 @@ test('CLI sees root and .github files and applies config thresholds', async t =>
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, '.github'));
   await writeFile(join(root, 'CONTRIBUTING.md'), '');
+  await writeFile(join(root, 'CHANGELOG.md'), '');
   await writeFile(join(root, '.github/SECURITY.md'), '');
   await mkdir(join(root, 'CODE_OF_CONDUCT.md'));
   await writeFile(join(root, '.reporeliefrc.json'), JSON.stringify({
@@ -61,6 +62,47 @@ test('CLI sees root and .github files and applies config thresholds', async t =>
   assert.deepEqual(JSON.parse(result.stdout).findings.map(f => [f.id, f.priority]), [[ids[2], 'high']]);
   await writeFile(join(root, '.github/CODE_OF_CONDUCT.md'), '');
   const complete = spawnSync(process.execPath, args, { encoding: 'utf8' });
+  assert.equal(complete.status, 0, complete.stderr);
+  assert.deepEqual(JSON.parse(complete.stdout).findings, []);
+});
+
+test('contribution and changelog files allow documented locations and case variants', () => {
+  const ids = ['community.contributing', 'community.changelog'];
+  const audit = files => analyze(files).findings.filter(f => ids.includes(f.id)).map(f => f.id);
+  assert.deepEqual(audit({}), ids);
+  for (const prefix of ['', '.github/', 'docs/', 'DOCS\\']) {
+    assert.deepEqual(audit({ [prefix + 'contributing.MD']: '', [prefix + 'ChAnGeLoG.md']: '' }), []);
+    assert.deepEqual(audit({ [prefix + 'contributing.MD']: '' }), [ids[1]]);
+    assert.deepEqual(audit({ [prefix + 'ChAnGeLoG.md']: '' }), [ids[0]]);
+  }
+  assert.deepEqual(audit({ 'nested/docs/CHANGELOG.md': '', 'CHANGELOG.md/child': '' }), ids);
+  assert.deepEqual(audit({
+    'docs/CHANGELOG.md': '',
+    '.reporeliefrc.json': JSON.stringify({ ignore: ['CONTRIBUTING.md', 'docs'] })
+  }), [ids[1]]);
+  assert.deepEqual(audit({ '.reporeliefrc.json': JSON.stringify({ severity: { 'community.changelog': 'off' } }) }), [ids[0]]);
+  assert.deepEqual(browserAnalyze({ 'docs/changelog.md': '' }), analyze({ 'docs/changelog.md': '' }));
+});
+
+test('CLI reports each absent community guide and respects case-insensitive docs files', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'reporelief-community-guides-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const args = [fileURLToPath(new URL('../bin/reporelief.js', import.meta.url)), root,
+    '--json', '--only', 'community.contributing,community.changelog', '--fail-on', 'low'];
+  const audit = () => spawnSync(process.execPath, args, { encoding: 'utf8' });
+  const initial = audit();
+  assert.equal(initial.status, 2, initial.stderr);
+  assert.deepEqual(JSON.parse(initial.stdout).findings.map(f => [f.id, f.priority]),
+    [['community.contributing', 'low'], ['community.changelog', 'low']]);
+  const localized = localizeReport(JSON.parse(initial.stdout), 'pt-BR').findings;
+  assert.notEqual(localized[1].action, JSON.parse(initial.stdout).findings[1].action);
+  await mkdir(join(root, 'docs'));
+  await writeFile(join(root, 'docs', 'contributing.MD'), '# Contributions');
+  const one = audit();
+  assert.equal(one.status, 2, one.stderr);
+  assert.deepEqual(JSON.parse(one.stdout).findings.map(f => f.id), ['community.changelog']);
+  await writeFile(join(root, 'docs', 'CHANGELOG.md'), '# Releases');
+  const complete = audit();
   assert.equal(complete.status, 0, complete.stderr);
   assert.deepEqual(JSON.parse(complete.stdout).findings, []);
 });

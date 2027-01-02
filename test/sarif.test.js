@@ -13,7 +13,7 @@ const cli = fileURLToPath(new URL('../bin/reporelief.js', import.meta.url));
 const readme = 'Setup, testing and usage\n';
 const ready = {
   'README.md': readme, LICENSE: '',
-  'CONTRIBUTING.md': '', 'SECURITY.md': '', 'CODE_OF_CONDUCT.md': '',
+  'CONTRIBUTING.md': '', 'CHANGELOG.md': '', 'SECURITY.md': '', 'CODE_OF_CONDUCT.md': '',
   'PULL_REQUEST_TEMPLATE.md': '', 'ISSUE_TEMPLATE.md': '',
   '.github/workflows/ci.yml': ''
 };

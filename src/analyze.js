@@ -910,13 +910,20 @@ export function analyze(
   }
 
   // Community files are readiness suggestions, not a review of their contents.
-  for (const [id, name, action] of [
-    ['community.contributing', 'CONTRIBUTING.md', 'Document contribution steps and the project checks.'],
+  for (const [id, name, action, docsPlacement] of [
+    ['community.contributing', 'CONTRIBUTING.md', 'Document contribution steps and the project checks.', true],
+    ['community.changelog', 'CHANGELOG.md', 'Document notable changes between releases.', true],
     ['community.security', 'SECURITY.md', 'Document how to report security vulnerabilities privately.'],
     ['community.code-of-conduct', 'CODE_OF_CONDUCT.md', 'Document community behavior expectations and reporting channels.']
   ]) {
-    if (config.ignored(name) || paths.includes(name) || paths.includes('.github/' + name)) continue;
-    add(id, 'low', 'Review missing community documentation', [name + ' (root or .github/)'], action);
+    const locations = [name, '.github/' + name];
+    if (docsPlacement) locations.push('docs/' + name);
+    const present = docsPlacement
+      ? paths.some(path => locations.some(location => location.toLowerCase() === path.toLowerCase()))
+      : locations.some(location => paths.includes(location));
+    if (config.ignored(name) || present) continue;
+    add(id, 'low', 'Review missing community documentation',
+      [name + (docsPlacement ? ' (root, docs/ or .github/)' : ' (root or .github/)')], action);
   }
 
   // GitHub reads a pull request template from the root, docs/ or .github/, as one file or a folder of

@@ -1,6 +1,6 @@
 # RepoRelief maintenance plan
 
-2 files · 0 source files · 0 test files · 8 findings
+2 files · 0 source files · 0 test files · 9 findings
 
 ## [medium] Repair a missing local Markdown target
 
@@ -22,9 +22,15 @@ Choose and add a license appropriate to the project.
 
 ## [low] Review missing community documentation
 
-- CONTRIBUTING.md (root or .github/)
+- CONTRIBUTING.md (root, docs/ or .github/)
 
 Document contribution steps and the project checks.
+
+## [low] Review missing community documentation
+
+- CHANGELOG.md (root, docs/ or .github/)
+
+Document notable changes between releases.
 
 ## [low] Review missing community documentation
 

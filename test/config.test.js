@@ -107,7 +107,7 @@ test('CLI combines configuration with rename review, formats and thresholds', as
   git('commit', '-qm', 'rename');
 
   const run = (...args) => spawnSync(process.execPath, [cli, root, '--changed', 'HEAD~1', ...args], { cwd: root, encoding: 'utf8' });
-  const levels = { 'ci.missing': 'off', 'license.missing': 'off', 'docs.link': 'high', 'community.contributing': 'off', 'community.security': 'off', 'community.code-of-conduct': 'off', 'community.pr-template': 'off', 'community.issue-template': 'off' };
+  const levels = { 'ci.missing': 'off', 'license.missing': 'off', 'docs.link': 'high', 'community.contributing': 'off', 'community.changelog': 'off', 'community.security': 'off', 'community.code-of-conduct': 'off', 'community.pr-template': 'off', 'community.issue-template': 'off' };
   await writeFile(join(root, name), JSON.stringify({ severity: levels }) + '\n');
   const result = run('--format', 'json', '--fail-on', 'high');
   assert.equal(result.status, 2, result.stderr);

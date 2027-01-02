@@ -1,5 +1,6 @@
 // In-memory examples only. These files are displayed as text and are never executed.
 const communityFiles = {
+  'CHANGELOG.md': '# Changelog\nInitial demo release.\n',
   'SECURITY.md': '# Security\nFor this fictional sample, report vulnerabilities privately to a maintainer.\n',
   'CODE_OF_CONDUCT.md': '# Code of conduct\nTreat other contributors respectfully; report concerns to a maintainer.\n',
   '.github/PULL_REQUEST_TEMPLATE.md': '## Checks\n- [ ] The project tests pass.\n',
