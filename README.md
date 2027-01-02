@@ -82,6 +82,8 @@ Files above 5 MB are a low-priority finding (`files.large`). Set `maxFileSizeMB`
 
 `ci.workflow-concurrency` reports `.github/workflows/*.yml` and `*.yaml` files triggered on `pull_request` that define no top-level `concurrency:` block (or per-job `concurrency:` on every job). It is a low-priority hint to help cancel outdated runs when new commits are pushed.
 
+`community.broken-template` reports empty GitHub pull request or issue templates, `.github/ISSUE_TEMPLATE/*.md` files missing valid YAML frontmatter (`name` and `about`), `.github/ISSUE_TEMPLATE/*.yml` issue forms missing `name`, `description` or `body`, and `.github/ISSUE_TEMPLATE/config.yml` files missing both `blank_issues_enabled` and `contact_links`.
+
 `files.json-duplicate-key` reports keys that are repeated in the same object of a `.json` file, with the line of each repeat and of the first one. `JSON.parse()` keeps only the last value without a warning. Comments and trailing commas, as in `tsconfig.json`, are accepted. Repeated `"//"` keys at the root of a `package.json` file and files with unclosed strings, comments, objects or lists are skipped.
 
 `docs.placeholder` flags unfinished text such as “Lorem ipsum”, “TODO:”, “TBD” and “Coming soon” in README and docs Markdown. It skips comments, fenced blocks and inline code.

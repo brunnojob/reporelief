@@ -31,7 +31,8 @@ test('checklist groups actionable evidence by priority in a stable order', async
     await writeFile(join(root, 'src/a.js'), '');
     await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](guide.md)\n');
     await writeFile(join(root, 'LICENSE'), '');
-    for (const name of ['CONTRIBUTING.md', 'CHANGELOG.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) await writeFile(join(root, name), '');
+    for (const name of ['CONTRIBUTING.md', 'CHANGELOG.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md']) await writeFile(join(root, name), '');
+    for (const name of ['PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) await writeFile(join(root, name), '## Summary\n');
 
     const output = run(root, '--init-checklist');
     assert.equal(run('--init-checklist', root), output);
@@ -59,7 +60,8 @@ test('checklist skips empty groups and keeps each finding on a single task line'
     await mkdir(join(root, '.github/workflows'), { recursive: true });
     await writeFile(join(root, '.github/workflows/ci.yml'), '');
     await writeFile(join(root, 'LICENSE'), '');
-    for (const name of ['CONTRIBUTING.md', 'CHANGELOG.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) await writeFile(join(root, name), '');
+    for (const name of ['CONTRIBUTING.md', 'CHANGELOG.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md']) await writeFile(join(root, name), '');
+    for (const name of ['PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) await writeFile(join(root, name), '## Summary\n');
     await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n');
     assert.equal(run(root, '--init-checklist'), '');
     await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n[guide](a%0A%60b.md)\n');

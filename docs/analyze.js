@@ -929,14 +929,97 @@ export function analyze(
   // GitHub reads a pull request template from the root, docs/ or .github/, as one file or a folder of
   // them, and issue templates from .github/ISSUE_TEMPLATE/ or a legacy single file. Letter case is free.
   // config.yml in that folder only configures the chooser.
-  if (!paths.some(path => /^(?:docs\/|\.github\/)?pull_request_template(?:\.md|\/[^/]+\.md)$/i.test(path)))
+  const prTemplatePath = /^(?:docs\/|\.github\/)?pull_request_template(?:\.md|\/[^/]+\.md)$/i;
+  const issueTemplateMdPath = /^\.github\/issue_template\/[^/]+\.md$/i;
+  const issueTemplateYamlPath = /^\.github\/issue_template\/(?!config\.ya?ml$)[^/]+\.ya?ml$/i;
+  const issueTemplateConfigPath = /^\.github\/issue_template\/config\.ya?ml$/i;
+  const legacyIssueTemplatePath = /^(?:docs\/|\.github\/)?issue_template\.md$/i;
+
+  if (!paths.some(path => prTemplatePath.test(path)))
     add('community.pr-template', 'low', 'Add a pull request template',
       ['PULL_REQUEST_TEMPLATE.md (root, docs/ or .github/)'],
       'Add a short checklist of the context and checks a reviewer needs.');
-  if (!paths.some(path => /^\.github\/issue_template\/(?!config\.ya?ml$)[^/]+\.(?:md|ya?ml)$/i.test(path) ||
-      /^(?:docs\/|\.github\/)?issue_template\.md$/i.test(path)))
+  if (!paths.some(path => issueTemplateMdPath.test(path) || issueTemplateYamlPath.test(path) || legacyIssueTemplatePath.test(path)))
     add('community.issue-template', 'low', 'Add issue templates', ['.github/ISSUE_TEMPLATE/ folder'],
       'Add bug report and feature request templates that ask for the version, the steps and the expected result.');
+
+  // Validate contents of supplied GitHub PR and issue templates (respects --only-changed via entries).
+  const yamlHasValue = (lines, key, { allowList = false } = {}) => {
+    const pattern = new RegExp(`^(["']?)${key}\\1\\s*:(.*)$`);
+    const firstKey = lines.find(line => !/^\s*(?:$|#|---(?:\s|$)|%)/.test(line));
+    if (!firstKey) return false;
+    const indent = firstKey.match(/^ */)[0];
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].startsWith(indent)) continue;
+      const raw = lines[i].slice(indent.length);
+      if (!raw.trim() || /^\s*#/.test(raw) || /^\s/.test(raw)) continue;
+      const match = pattern.exec(raw);
+      if (!match) continue;
+      const after = match[2].replace(/\s+#.*$/, '').trim();
+      if (after && !/^[|>][-+\d]*$/.test(after)) {
+        if (allowList && /^\[\s*\]$/.test(after)) return false;
+        const unquoted = after.replace(/^(["'])(.*)\1$/, '$2').trim();
+        return Boolean(unquoted);
+      }
+      for (let j = i + 1; j < lines.length; j++) {
+        const next = lines[j].slice(indent.length);
+        if (!next.trim() || /^\s*#/.test(next)) continue;
+        if (/^\s/.test(next) || (allowList && /^-\s+\S/.test(next))) return true;
+        return false;
+      }
+      return false;
+    }
+    return false;
+  };
+  for (const [path, content] of [...entries].sort(([a], [b]) => a.localeCompare(b))) {
+    const isPr = prTemplatePath.test(path);
+    const isIssueMd = issueTemplateMdPath.test(path);
+    const isIssueYaml = issueTemplateYamlPath.test(path);
+    const isConfig = issueTemplateConfigPath.test(path);
+    const isLegacy = legacyIssueTemplatePath.test(path);
+    if (!isPr && !isIssueMd && !isIssueYaml && !isConfig && !isLegacy) continue;
+    const text = content.replace(/^\uFEFF/, '');
+    if (!text.trim()) {
+      add(`community.broken-template:${path}`, 'low', 'Fix broken GitHub issue or pull request template',
+        [`${path}: template file is empty`],
+        'Fill in the template or fix its YAML frontmatter/fields so GitHub renders it in the issue or pull request chooser.',
+        [{ path }]);
+      continue;
+    }
+    const lines = text.split(/\r\n|\n|\r/);
+    let problem = null;
+    if (isIssueMd) {
+      if (lines[0].trim() !== '---') {
+        problem = `${path}:1: missing YAML frontmatter (name and about)`;
+      } else {
+        const close = lines.findIndex((line, index) => index > 0 && /^(?:---|\.\.\.)$/.test(line.trim()));
+        if (close < 0) {
+          problem = `${path}:1: unclosed YAML frontmatter`;
+        } else {
+          const fm = lines.slice(1, close);
+          const missing = ['name', 'about'].filter(key => !yamlHasValue(fm, key));
+          if (missing.length) problem = `${path}:1: frontmatter missing ${missing.join(' and ')}`;
+        }
+      }
+    } else if (isIssueYaml) {
+      const missing = [
+        ...(!yamlHasValue(lines, 'name') ? ['name'] : []),
+        ...(!yamlHasValue(lines, 'description') ? ['description'] : []),
+        ...(!yamlHasValue(lines, 'body', { allowList: true }) ? ['body'] : [])
+      ];
+      if (missing.length) problem = `${path}:1: issue form missing ${missing.join(', ')}`;
+    } else if (isConfig) {
+      const hasBlank = yamlHasValue(lines, 'blank_issues_enabled');
+      const hasLinks = yamlHasValue(lines, 'contact_links', { allowList: true });
+      if (!hasBlank && !hasLinks) problem = `${path}:1: config missing blank_issues_enabled or contact_links`;
+    }
+    if (problem) {
+      add(`community.broken-template:${path}`, 'low', 'Fix broken GitHub issue or pull request template',
+        [problem],
+        'Fill in the template or fix its YAML frontmatter/fields so GitHub renders it in the issue or pull request chooser.',
+        [{ path, line: 1 }]);
+    }
+  }
 
   const unmatched = sources
     .filter(([path]) => !testsFor(path).length)
