@@ -64,7 +64,8 @@ test('--min-score fails below the threshold and follows the configured severity'
     await mkdir(join(root, '.github/workflows'), { recursive: true });
     await writeFile(join(root, '.github/workflows/ci.yml'), '');
     await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n');
-    for (const name of ['CONTRIBUTING.md', 'CHANGELOG.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) await writeFile(join(root, name), '');
+    for (const name of ['CONTRIBUTING.md', 'CHANGELOG.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md']) await writeFile(join(root, name), '');
+    for (const name of ['PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) await writeFile(join(root, name), '## Summary\n');
     // Only the license is missing, which costs 5 points.
     assert.equal(run(root, '--min-score', '95').status, 0);
     const failed = run(root, '--min-score', '96', '--format', 'sarif');
@@ -111,8 +112,11 @@ test('--summary-only prints a single triage line and JSON summary for clean and 
     await writeFile(join(root, '.github/workflows/ci.yml'), '');
     await writeFile(join(root, 'README.md'), 'Setup, testing and usage\n');
     await writeFile(join(root, 'LICENSE'), 'MIT License\n');
-    for (const name of ['CONTRIBUTING.md', 'CHANGELOG.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) {
+    for (const name of ['CONTRIBUTING.md', 'CHANGELOG.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md']) {
       await writeFile(join(root, name), '');
+    }
+    for (const name of ['PULL_REQUEST_TEMPLATE.md', 'ISSUE_TEMPLATE.md']) {
+      await writeFile(join(root, name), '## Summary\n');
     }
 
     const clean = run(root, '--summary-only');

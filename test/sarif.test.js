@@ -14,7 +14,7 @@ const readme = 'Setup, testing and usage\n';
 const ready = {
   'README.md': readme, LICENSE: '',
   'CONTRIBUTING.md': '', 'CHANGELOG.md': '', 'SECURITY.md': '', 'CODE_OF_CONDUCT.md': '',
-  'PULL_REQUEST_TEMPLATE.md': '', 'ISSUE_TEMPLATE.md': '',
+  'PULL_REQUEST_TEMPLATE.md': '## Summary\n', 'ISSUE_TEMPLATE.md': '## Bug\n',
   '.github/workflows/ci.yml': ''
 };
 const scan = (files, config = parseConfig()) =>

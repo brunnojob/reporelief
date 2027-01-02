@@ -43,6 +43,7 @@ export const rules = [
   { id: 'community.code-of-conduct', severity: 'low', description: 'No CODE_OF_CONDUCT.md in the root or .github/' },
   { id: 'community.pr-template', severity: 'low', description: 'No pull request template in the root, docs/ or .github/' },
   { id: 'community.issue-template', severity: 'low', description: 'No issue template in .github/ISSUE_TEMPLATE/ or a legacy ISSUE_TEMPLATE.md' },
+  { id: 'community.broken-template', severity: 'low', description: 'Empty or malformed GitHub issue or pull request template' },
   { id: 'tests.mapping', severity: 'medium', description: 'Source module without a matching test name' },
   { id: 'files.gitignore', severity: 'low', description: 'Common patterns missing from the root .gitignore' },
   { id: 'files.large', severity: 'low', description: 'File over the maxFileSizeMB limit' },

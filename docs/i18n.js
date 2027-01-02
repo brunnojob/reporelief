@@ -142,6 +142,8 @@ const reportText = {
   'Add issue templates': 'Adicionar modelos de issue',
   '.github/ISSUE_TEMPLATE/ folder': 'pasta .github/ISSUE_TEMPLATE/',
   'Add bug report and feature request templates that ask for the version, the steps and the expected result.': 'Adicione modelos de relato de bug e de pedido de recurso que peçam a versão, os passos e o resultado esperado.',
+  'Fix broken GitHub issue or pull request template': 'Corrigir modelo quebrado de issue ou pull request do GitHub',
+  'Fill in the template or fix its YAML frontmatter/fields so GitHub renders it in the issue or pull request chooser.': 'Preencha o modelo ou corrija o frontmatter/campos YAML para que o GitHub o exiba corretamente.',
   'Review modules without matching test names': 'Revisar módulos sem nomes de testes correspondentes',
   'Check existing integration coverage first; add behavior tests for uncovered boundaries and failure paths. Filename and directory matching is a heuristic, not coverage.': 'Verifique primeiro a cobertura de integração existente; adicione testes de comportamento para limites e falhas não cobertos. A correspondência de nomes e diretórios é uma heurística, não uma medição de cobertura.',
   'Set a runtime version in the workflow': 'Definir a versão do ambiente de execução no workflow',
@@ -206,6 +208,12 @@ export function translateReportText(value, locale) {
     .replace(/(:\d+: ".*" )\(first at line (\d+)\)$/, '$1(primeira ocorrência na linha $2)')
     .replace(/(:\d+: actions\/setup-\w+) has no (\w+-version)$/, '$1 não tem $2')
     .replace(/(:\d+: pull_request) trigger has no concurrency group$/, '$1 não tem grupo de concorrência')
+    .replace(/: template file is empty$/, ': o arquivo de modelo está vazio')
+    .replace(/:1: missing YAML frontmatter \(name and about\)$/, ':1: frontmatter YAML ausente (name e about)')
+    .replace(/:1: unclosed YAML frontmatter$/, ':1: frontmatter YAML não fechado')
+    .replace(/:1: frontmatter missing (.+)$/, ':1: frontmatter sem $1')
+    .replace(/:1: issue form missing (.+)$/, ':1: formulário de issue sem $1')
+    .replace(/:1: config missing blank_issues_enabled or contact_links$/, ':1: configuração sem blank_issues_enabled ou contact_links')
     .replace(/(:\d+: [`~]{3,}\S*) is never closed$/, '$1 nunca é fechado')
     .replace(/(:\d+: )expected (.+) but found /, (_, start, expected) =>
       `${start}esperado ${jsonParts[expected] ?? expected.replace(' or ', ' ou ')}, mas foi encontrado `)
